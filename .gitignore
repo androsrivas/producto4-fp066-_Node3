@@ -3,7 +3,7 @@ node_modules/
 .DS_Store
 backend/.env
 frontend/.env
-create_issues.sh
-asign_issue.sh
+.github/create_issues.sh
+.github/assign_issue.sh
 .env
-certs/*-pem
+certs/*.pem
