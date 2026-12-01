@@ -1,17 +1,174 @@
-# Tándem · Producto 2 (FP066)
+# Tándem · Producto 4 (FP066, equipo Node3)
 
-> **Producto 3 (backend GraphQL + MongoDB):** la documentación del servidor está en [`backend/README.md`](backend/README.md). Lo que sigue describe el frontend del Producto 2.
+Aplicación **fullstack** de intercambio de idiomas. Une el frontend del Producto 2 y la API GraphQL del Producto 3
+en una sola aplicación servida por Express, con:
 
-Frontend de la plataforma de intercambio de idiomas con persistencia en el navegador
-y APIs de HTML5 (localStorage, IndexedDB, canvas y drag and drop). Vanilla JS con módulos ES y Bootstrap 5.3.3.
+- **Mongoose** como ODM (sustituye al driver nativo de MongoDB).
+- **Sesión en el servidor** (`express-session` + `connect-mongo`) y **roles** `admin` / `usuario` con matriz de permisos.
+- Frontend que habla con el servidor mediante **fetch** (`frontend/js/api.js`) en lugar de localStorage / IndexedDB.
+- **Socket.io** (PUB/SUB): si alguien publica o selecciona un intercambio, el Dashboard se actualiza solo.
+- **HTTPS**.
 
-## Cómo abrirlo
-Los módulos ES no funcionan abriendo el HTML con doble clic. Abre la carpeta en VS Code
-y usa **Live Server** (o Live Preview) sobre `src/pages/index.html`.
+Stack: Node.js 22 · Express 5 · Apollo Server · MongoDB 7 · Mongoose · Socket.io · Vanilla JS (módulos ES) · Bootstrap 5.3.3.
 
-## Estructura
+> **Estado (Fase 0).** El código del repositorio es todavía el del Producto 3: el frontend usa la persistencia del navegador
+> y el backend usa el driver nativo y JWT. Este README describe cómo arrancarlo **hoy**, el plan del P4 y los
+> **contratos** que el equipo ha acordado. La versión final del README se escribe en el issue #28.
+
+## Puesta en marcha (estado actual)
+
+### Backend
+Instrucciones completas en [`backend/README.md`](backend/README.md). Resumen, desde la raíz del repositorio:
+
+```bash
+docker compose up -d          # MongoDB en localhost:27017
+cd backend
+npm install
+cp .env.example .env          # y edita JWT_SECRET
+npm run seed                  # datos de ejemplo
+npm run dev                   # http://localhost:4000/graphql
 ```
-src/
+
+### Frontend
+Los módulos ES no funcionan abriendo el HTML con doble clic. Abre la carpeta en VS Code y usa **Live Server**
+(o Live Preview) sobre `frontend/pages/index.html`.
+
+> Cuando esté hecho el issue #2, Express servirá también el frontend: bastará con `npm start` y abrir `http://localhost:4000/`.
+
+## Plan del Producto 4
+
+| Fase | Fechas | Qué se hace |
+|---|---|---|
+| 0 · Arranque | 1–3 dic | Repositorio nuevo, Express sirve el frontend, contratos (este README) |
+| 1 · Bases en paralelo | 4–10 dic | Mongoose (modelos, plugin, seed), HTTPS, sesión, permisos, `api.js` y caché |
+| 2 · Integración | 11–13 dic | Permisos en los resolvers, `almacenaje` con fetch, UI por rol, Socket.io |
+| 3 · Pruebas | 14–15 dic | Colección Postman P4, pruebas cruzadas, revisión de seguridad |
+| 4 · Entrega | 16–18 dic | CodeSandbox + Atlas, README final y JSDoc, memoria, vídeo |
+
+### Roles del equipo
+
+| Rol | Etiqueta | Responsable | Ámbito |
+|---|---|---|---|
+| A | `rol:mongoose` | Federico Tito | Modelos y repositorios Mongoose, HTTPS, despliegue |
+| B | `rol:tiempo-real` | Gerard Garro | `api.js` (fetch), reescritura de `almacenaje`, Socket.io |
+| C | `rol:roles-seguridad` | Andrea Ros | `express-session`, matriz de permisos, UI por rol, Postman, README |
+
+### Estructura prevista
+Los archivos marcados con `+` son nuevos en el P4 y los marcados con `−` desaparecen.
+
+```
+backend/src/
+  index.js                  Express + Apollo + estáticos del frontend + servidor HTTP(S)    (#2, #10)
+  models/                 + Usuario.js, Intercambio.js                                      (#5, #6)
+  plugins/                + plugin propio de Mongoose                                        (#7)
+  auth/                   + sesion.js (express-session), permisos.js (matriz y puede())     (#11, #12)
+  sockets/index.js        + Servidor Socket.io y publicar()                                  (#21)
+  repositories/             usuarios.js, intercambios.js, ahora con Mongoose                 (#8)
+  db/conexion.js            mongoose.connect con reintentos                                  (#4)
+  db/inicializar.js       − sustituido por los esquemas Mongoose
+frontend/js/
+  api.js                  + graphql(query, variables): único punto que usa fetch            (#14, #15)
+  socket.js               + Cliente Socket.io del Dashboard                                  (#23)
+  almacenaje/usuarios.js    con fetch en lugar de localStorage                               (#17)
+  almacenaje/intercambios.js  con fetch en lugar de IndexedDB                                (#18)
+  almacenaje/bd.js        − 
+  almacenaje/demo.js      − 
+```
+
+## Contratos
+
+Interfaces entre las tres partes, acordadas en el issue #3. Si hay que cambiar alguna, se cambia **aquí primero** y se avisa al resto.
+
+### Roles y permisos
+
+En Mongo el rol se guarda como `admin` / `usuario`; en GraphQL se expone como el enum `Rol { ADMIN USUARIO }`.
+Los permisos tienen la forma `recurso:acción:alcance`, donde el alcance es `any` (cualquiera) u `own` (solo lo propio:
+el `email` del intercambio o del usuario coincide con el de la sesión).
+
+| Rol | Permisos |
+|---|---|
+| `admin` | `*:any` (todo) |
+| `usuario` | `intercambio:crear:own`, `intercambio:leer:own`, `intercambio:borrar:own`, `intercambio:seleccionar:own`, `usuario:leer:own` |
+
+- La matriz vive solo en `backend/src/auth/permisos.js`. Los resolvers llaman a `requerirPermiso(contexto, accion, recurso?)`,
+  que lanza `UNAUTHENTICATED` o `FORBIDDEN`.
+- La seguridad está en el **servidor**. La UI solo oculta lo que el usuario no puede hacer.
+- Un usuario normal solo ve sus intercambios aunque envíe otro email en el filtro. Gestionar usuarios es solo del admin.
+- Un admin no se puede borrar a sí mismo ni quitarse el rol si es el último admin.
+
+### Sesión
+
+- `express-session` + `connect-mongo`: la sesión se guarda en la colección `sessions` y sobrevive a un reinicio del servidor.
+- Cookie `httpOnly`, `secure` en HTTPS y `sameSite: "lax"`. El frontend **no guarda nada**: ni token ni usuario.
+- `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId` y `rol`. `logout` la destruye y borra la cookie.
+- Desaparece el JWT: `jsonwebtoken`, `JWT_SECRET` y la cabecera `Authorization`. Se añade `SESSION_SECRET` (obligatoria).
+
+### Cambios en el esquema GraphQL
+
+| Cambio | Detalle |
+|---|---|
+| `enum Rol { ADMIN USUARIO }` | Nuevo |
+| `Usuario.rol: Rol!` | Nuevo campo |
+| `UsuarioInput.rol: Rol` | Opcional. Solo lo tiene en cuenta un admin; un usuario normal que lo envía recibe `FORBIDDEN` |
+| `login(email, password): Usuario!` | Antes devolvía `AuthPayload { token, usuario }`. `AuthPayload` desaparece |
+| `cambiarRol(email, rol): Usuario!` | Nueva mutación, solo admin |
+
+El resto de consultas y mutaciones del P3 se mantienen con el mismo nombre (ver [`backend/README.md`](backend/README.md#api-graphql)).
+
+### Cliente fetch (`frontend/js/api.js`)
+
+- `graphql(query, variables, { cache })` hace `POST /graphql` con `credentials: "include"` y las cabeceras
+  `Content-Type: application/json` y `X-Requested-With: tandem`. Timeout de 10 s con `AbortController`.
+- Ningún otro archivo del frontend llama a `fetch`. `almacenaje/*.js` mantiene los nombres de función del P2,
+  pero ahora **todas devuelven promesas**.
+- Los errores llegan como `ErrorApi { code, campo, status }`. `campo` permite marcar el campo del formulario.
+  Un fallo de red o un HTTP 5xx da `code: "RED"`. `UNAUTHENTICATED` redirige a `login.html`.
+- Caché de las consultas (no de las mutaciones) con un TTL corto. Se invalida después de cada mutación y con cada evento del socket.
+
+### Eventos Socket.io
+
+Namespace `/intercambios`. La conexión reutiliza la sesión de Express y se rechaza (`connect_error`) si no hay `usuarioId`.
+Al conectarse, cada cliente entra en la room `user:<id>` y, si es admin, también en `admins`.
+
+| Evento | Payload | Lo reciben |
+|---|---|---|
+| `intercambio:creado` | El intercambio completo | `user:<propietario>` + `admins` |
+| `intercambio:borrado` | `{ id }` | `user:<propietario>` + `admins` |
+| `intercambio:seleccionado` | `{ id }` | `user:<propietario>` + `admins` |
+| `intercambio:deseleccionado` | `{ id }` | `user:<propietario>` + `admins` |
+
+- Se publica **después** de guardar en Mongo, nunca antes.
+- `borrarUsuario` emite `intercambio:borrado` por cada intercambio borrado en cascada.
+- Al reconectar, el cliente vuelve a pedir los datos, porque se pueden haber perdido eventos durante la desconexión.
+
+### Códigos de error (`extensions.code`)
+
+| Código | HTTP | Cuándo |
+|---|---|---|
+| `BAD_USER_INPUT` | 400 | Datos no válidos, credenciales incorrectas, email duplicado |
+| `UNAUTHENTICATED` | 401 | No hay sesión o ha caducado |
+| `FORBIDDEN` | 403 | **Nuevo.** Hay sesión, pero el rol no tiene permiso para esa acción o ese recurso |
+| `NOT_FOUND` | 404 | El usuario o el intercambio no existe |
+| `TOO_MANY_REQUESTS` | 429 | Demasiados logins fallidos para ese email |
+| `INTERNAL_SERVER_ERROR` | 500 | Error inesperado (mensaje genérico en producción) |
+
+### Flujo de trabajo
+
+- Una rama por issue: `feature/<issue>-<nombre>` (p. ej. `feature/14-api-fetch`).
+- Commits como en el P3. Pull request a `main` con `Closes #n` y al menos una revisión aprobada.
+- Las tareas están en los issues del milestone del Producto 4, con las etiquetas `fase:N` y `rol:*`.
+
+### Credenciales de demo
+
+Pendientes del seed con Mongoose (#9): habrá al menos un usuario `admin` y uno `usuario`.
+Mientras tanto, valen las del P3 (p. ej. `laura@tandem.com` / `1234`).
+
+## Frontend: organización y componentes
+
+Se mantiene la organización del Producto 2. Con el P4 cambia lo que hay dentro de `almacenaje/` (ver «Estructura prevista»).
+
+```
+frontend/
   pages/
     index.html              Dashboard
     login.html              Login
@@ -21,11 +178,7 @@ src/
     styles.css              estilos propios
   js/
     almacenaje.js           punto de entrada único al CRUD (fachada que reexporta los submódulos)
-    almacenaje/
-      bd.js                 apertura de IndexedDB y operar() (uso interno)
-      usuarios.js           usuarios y sesión (localStorage)
-      intercambios.js       intercambios y selección del Dashboard (IndexedDB, promesas)
-      demo.js               datos de ejemplo
+    almacenaje/             usuarios.js, intercambios.js (+ bd.js y demo.js hasta #18)
     componentes/
       layout.js             cabecera y pie comunes, usuario activo, cerrar sesión
       formulario.js         formulario con validación Bootstrap (alta de intercambios y usuarios)
@@ -44,17 +197,15 @@ src/
 ```
 
 Dependencias en un solo sentido:
-`int_N_*.js` → `componentes/` y `utils/` → `almacenaje.js` → `almacenaje/*`.
+`int_N_*.js` → `componentes/` y `utils/` → `almacenaje.js` → `almacenaje/*` → `api.js` (P4).
 
-## Reglas del proyecto
-1. Las páginas acceden a los datos solo con `import * as almacenaje from "./almacenaje.js"`; nunca usan localStorage ni IndexedDB directamente.
+### Reglas del proyecto
+1. Las páginas acceden a los datos solo con `import * as almacenaje from "./almacenaje.js"`. Nunca usan `fetch`, localStorage ni IndexedDB directamente.
 2. Cada script de página importa primero `./componentes/layout.js`, que genera la barra de navegación (con `#usuarioActivo`) y el pie.
 3. Cada HTML indica su página en `<body data-pagina="...">` (`dashboard`, `login`, `intercambios`, `usuarios`) e incluye `<header id="layout-header">` y `<footer id="layout-footer">` vacíos.
 4. Todos los `import` llevan la extensión `.js` (el navegador no la completa).
-5. Los nombres de las APIs del navegador no se traducen (`transaction`, `objectStore`, `getItem`...).
-6. Los formularios de alta y las tablas de consulta y borrado se construyen con `componentes/formulario.js` y `componentes/tabla.js`; las páginas solo aportan las reglas de validación, la fila y lo que pasa al guardar o borrar.
-
-## Componentes reutilizables
+5. Los nombres de las APIs del navegador no se traducen (`fetch`, `transaction`, `getItem`...).
+6. Los formularios de alta y las tablas de consulta y borrado se construyen con `componentes/formulario.js` y `componentes/tabla.js`. Las páginas solo aportan las reglas de validación, la fila y lo que pasa al guardar o borrar.
 
 ### formulario.js
 `crearFormulario(formulario, reglas)` recibe el `<form>` y un objeto con una regla por campo (la clave es el `id` del campo).
@@ -71,8 +222,8 @@ Devuelve un objeto con:
 | `validar()` | Valida y marca todos los campos; devuelve `true`/`false` |
 | `valores()` | Valores recortados (las contraseñas no se recortan) |
 | `limpiar(conservar)` | Vacía el formulario y quita las marcas; mantiene los campos indicados |
-| `invalidar(id, mensaje)` | Marca un campo en rojo desde fuera (errores del almacenaje) |
-| `alEnviar(manejador, alFallar)` | Evita la recarga, valida, desativa el botón y llama a `manejador(valores)` |
+| `invalidar(id, mensaje)` | Marca un campo en rojo desde fuera (en el P4, con el `campo` de un `ErrorApi`) |
+| `alEnviar(manejador, alFallar)` | Evita la recarga, valida, desactiva el botón y llama a `manejador(valores)` |
 
 Incluye validación en vivo: al salir de un campo con texto y al corregir uno ya marcado.
 
@@ -80,48 +231,13 @@ Incluye validación en vivo: al salir de un campo con texto y al corregir uno ya
 | Función | Uso |
 |---|---|
 | `pintarTabla({ tbody, datos, crearFila, mensajeVacio, contador })` | Pinta las filas; si no hay datos, una fila con el mensaje que ocupa todas las columnas. Actualiza el contador |
-| `crearBotonBorrar(datos, etiqueta)` | Deuvelve un `<td>` con el botón «Borrar»; `datos` se guarda en `data-*` |
-|`alBorrar(tbody, manejador)` | Un solo listener para todos los botones (delegación). `manejador(datos)` devuelve `false` si se cancela o falla y el botón se reactiva |
-
-## Plantilla para una página nueva
-```html
-<body data-pagina="usuarios">
-  <!-- Cabecera común: la genera js/componentes/layout.js -->
-  <header id="layout-header"></header>
-  <main class="container py-4"> ... </main>
-  <!-- Pie común: lo genera js/componentes/layout.js -->
-  <footer id="layout-footer"></footer>
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script type="module" src="../js/int_4_usuarios.js"></script>
-</body>
-```
-```js
-// js/int_4_usuarios.js
-import { actualizarBarra } from "./componentes/layout.js";
-import * as almacenaje from "./almacenaje.js";
-import { crearFormulario } from "./componentes/formulario.js";
-import { pintarTabla, crearBotonBorrar, alBorrar } from "./componentes/tabla.js";
-import { mostrarAviso, celda } from "./utils/dom.js";
-import { esEmail, longitudEntre } from "./utils/validacion.js";
-
-const formulario = crearFormulario(document.getElementById("formUsuario"), {
-  nombre: (v) => longitudEntre(v, 2, 50),
-  email: (v) => esEmail(v) || "Introduce un email válido.",
-});
-
-formulario.alEnviar((datos) => { /* guardar con almacenaje y refrescar */ });
-alBorrar(tbody, ({ email }) => { /* confirmar, borrar y refrescar */ });
-```
-
-## Datos de ejemplo
-La primera vez que se abre la aplicación se cargan 3 usuarios y 4 intercambios (p. ej. `laura@tandem.com` / `1234`).
-Para quitarlos, borra las llamadas a `iniciarDatosDemo()` en los scripts de página.
-En las herramientas de desarrollo (F12) puedes ver los datos en *Application > Local Storage* e *IndexedDB > tandem-bd*.
-Para empezar de cero: *Application > Storage > Clear site data*.
-
-## Limitaciones conocidas
-1. Las contraseñas se guardan en texto plano en localStorage (no hay backend en este producto).
-2. Los datos solo existen en el navegador donde se crean.
+| `crearBotonBorrar(datos, etiqueta)` | Devuelve un `<td>` con el botón «Borrar»; `datos` se guarda en `data-*` |
+| `alBorrar(tbody, manejador)` | Un solo listener para todos los botones (delegación). `manejador(datos)` devuelve `false` si se cancela o falla, y el botón se reactiva |
 
 ## Equipo Node3
-Persona 1: Federico Tito · Persona 2: Andrea Ros · Persona 3: Gerard Garro
+| Nombre | GitHub | LinkedIn |
+|---|---|---|
+| Gerard Garro | @GerardGarroo |
+| Andrea Ros | @androsrivas |
+| Federico Tito | @FedericoTito21 |
+
