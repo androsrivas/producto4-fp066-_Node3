@@ -1,0 +1,183 @@
+# Tándem · Backend (Producto 3, FP066, equipo Node3)
+
+API GraphQL con **Node.js + Express + Apollo Server** y persistencia en **MongoDB** (driver nativo, sin ODM).
+Sustituye a la persistencia en el navegador del Producto 2: mismos datos (usuarios e intercambios de idiomas),
+ahora en un servidor con autenticación JWT.
+
+**Demo desplegada en Render:** `https://node3-tandem.onrender.com/graphql` (usar con Postman, método POST).
+Comprobación rápida: `https://node3-tandem.onrender.com/healthy`. La primera petición puede tardar unos 50 s si el servicio está dormido.
+
+## Requisitos
+
+- Node.js 22 o superior
+- MongoDB 7: en local con Docker (ver más abajo) o una base en MongoDB Atlas
+
+## Puesta en marcha
+
+Desde la raíz del repositorio:
+
+```bash
+docker compose up -d          # MongoDB en localhost:27017
+cd backend
+npm install
+cp .env.example .env          # y edita JWT_SECRET (ver tabla de variables)
+npm run seed                  # carga los datos de ejemplo
+npm run dev                   # servidor con recarga en http://localhost:4000/graphql
+```
+
+Abre `http://localhost:4000/graphql` en el navegador para usar Apollo Sandbox (fuera de producción).
+Comprobación rápida de que el servidor responde: `http://localhost:4000/healthy`.
+
+### Scripts
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Arranca el servidor con nodemon (recarga al guardar) |
+| `npm start` | Arranca el servidor (producción) |
+| `npm run seed` | Carga los datos de ejemplo. Se puede ejecutar varias veces sin duplicar |
+| `npm run lint` | Revisa el código con ESLint |
+
+### Variables de entorno (`backend/.env`)
+
+El servidor no arranca si falta una variable obligatoria. `.env` no se sube al repositorio; `.env.example` sirve de plantilla.
+
+| Variable | Obligatoria | Valor por defecto | Descripción |
+|---|---|---|---|
+| `MONGODB_URI` | Sí | | URI de MongoDB. Local: `mongodb://localhost:27017`. Atlas: la `mongodb+srv://...` |
+| `JWT_SECRET` | Sí | | Secreto para firmar los tokens. Largo y privado. Generar con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `MONGODB_DB` | No | `tandem` | Nombre de la base de datos |
+| `PORT` | No | `4000` | Puerto de Express |
+| `JWT_EXPIRES` | No | `2h` | Caducidad del token (formato de `jsonwebtoken`) |
+| `NODE_ENV` | No | | `production` oculta los detalles de los errores internos y desactiva la landing page de Apollo |
+| `CORS_ORIGIN` | No | cualquiera | Orígenes permitidos por CORS, separados por comas (la URL del frontend). Vacío = cualquier origen; conviene fijarlo cuando haya un frontend desplegado |
+| `LOGIN_MAX_INTENTOS` | No | `5` | Intentos de login fallidos por email antes de bloquear |
+| `LOGIN_VENTANA_MIN` | No | `15` | Minutos de bloqueo |
+
+## Datos de ejemplo (`npm run seed`)
+
+| Usuario | Email | Contraseña |
+|---|---|---|
+| Laura Puig | `laura@tandem.com` | `1234` |
+| John Smith | `john@tandem.com` | `abcd` |
+| Aya Tanaka | `aya@tandem.com` | `5678` |
+
+Más 4 intercambios de ejemplo. El script crea las colecciones con sus validadores e índices si no existen
+y, para cada usuario de ejemplo, borra sus datos anteriores antes de volver a crearlos. Por eso es idempotente.
+
+## Arquitectura
+
+```
+backend/src/
+  index.js                  Express + helmet + CORS + Apollo en /graphql
+  config.js                 Lee .env y falla si falta algo obligatorio
+  seed.js                   Script de datos de ejemplo
+  graphql/
+    typeDefs.graphql        Esquema GraphQL
+    contexto.js             Lee el JWT de la cabecera Authorization y pone el usuario en el contexto
+    resolvers/              usuarios.js e intercambios.js (validación y reglas de negocio)
+  repositories/             Acceso a MongoDB: usuarios.js e intercambios.js
+  services/auth.js          bcrypt (hash de contraseñas) y JWT
+  db/                       conexion.js (cliente Mongo) e inicializar.js (validadores $jsonSchema e índices)
+  utils/                    errores.js (errores con código), validacion.js, limiteIntentos.js
+  data/demo.js              Datos de ejemplo
+```
+
+Flujo de una petición: **resolver** (comprueba el token y valida los datos) → **repositorio** (consulta MongoDB) → **base de datos**.
+Los resolvers nunca hablan con MongoDB directamente y los repositorios no conocen GraphQL.
+
+### Base de datos
+
+Dos colecciones, con validadores `$jsonSchema` creados al arrancar:
+
+- `usuarios`: `nombre`, `email` (único), `passwordHash` (hash bcrypt, nunca la contraseña).
+- `intercambios`: `titulo` (3-100), `email` del autor, `fecha` (`AAAA-MM-DD`), `descripcion` (1-500), `tipo`, `seleccionado`. Índice por fecha.
+
+Borrar un usuario borra también sus intercambios (en cascada).
+
+## API GraphQL
+
+Endpoint: `POST /graphql`. Todas las operaciones exigen token salvo `login`:
+
+```
+Authorization: Bearer <token>
+```
+
+### Consultas
+
+| Consulta | Devuelve |
+|---|---|
+| `yo` | El usuario autenticado |
+| `usuarios` | Todos los usuarios (sin contraseña) |
+| `intercambios(filtro: { tipo, email })` | Intercambios, opcionalmente filtrados por tipo y/o email. Incluye el `autor` |
+| `seleccionados` | Intercambios seleccionados en el Dashboard |
+| `estadisticas` | Recuento de intercambios `porTipo` y `porMes` (`AAAA-MM`) |
+
+### Mutaciones
+
+| Mutación | Qué hace |
+|---|---|
+| `login(email, password)` | **Pública.** Devuelve `{ token, usuario }` |
+| `logout` | Comprueba la sesión (el JWT es stateless: el cliente borra su token) |
+| `altaUsuario(input)` | Crea un usuario. Nombre 2-50 caracteres, email válido, contraseña de 4 a 30 sin espacios |
+| `borrarUsuario(email)` | Borra el usuario y sus intercambios |
+| `altaIntercambio(input)` | Crea un intercambio. El email debe ser de un usuario existente |
+| `borrarIntercambio(id)` | Borra un intercambio |
+| `seleccionarIntercambio(id)` / `deseleccionarIntercambio(id)` | Marca o desmarca en el Dashboard |
+
+### Ejemplo
+
+```graphql
+mutation {
+  login(email: "laura@tandem.com", password: "1234") { token usuario { nombre } }
+}
+```
+
+Con el token en la cabecera `Authorization`:
+
+```graphql
+query {
+  intercambios(filtro: { tipo: OFREZCO_IDIOMA }) { titulo fecha autor { nombre email } }
+  estadisticas { porTipo { tipo total } porMes { mes total } }
+}
+```
+
+### Errores
+
+Los errores llevan un código en `extensions.code`:
+
+| Código | Cuándo |
+|---|---|
+| `BAD_USER_INPUT` | Datos no válidos, credenciales incorrectas, email duplicado |
+| `NOT_FOUND` | El usuario o el intercambio no existe |
+| `UNAUTHENTICATED` | Falta el token o no es válido (HTTP 401) |
+| `TOO_MANY_REQUESTS` | Demasiados logins fallidos para ese email (HTTP 429). Indica `reintentarEnSegundos` |
+| `INTERNAL_SERVER_ERROR` | Error inesperado. En producción solo se envía un mensaje genérico, sin stacktrace |
+
+### Seguridad
+
+- Contraseñas con **bcrypt**; el hash nunca sale en la API.
+- **JWT** firmado con `JWT_SECRET`, con caducidad.
+- **helmet** (cabeceras de seguridad) y **CORS** restringido con `CORS_ORIGIN`.
+- Límite de **intentos de login** por email (5 fallos, 15 minutos) y tiempo de respuesta constante, exista o no el usuario.
+- Los errores internos y el stacktrace no se envían al cliente en producción.
+
+## Pruebas
+
+La colección de Postman está en [`../postman/Tandem-P3-GraphQL.postman_collection.json`](../postman/Tandem-P3-GraphQL.postman_collection.json)
+(40 peticiones, con comprobaciones automáticas de casos correctos y de error).
+Con el servidor en marcha y los datos de ejemplo cargados:
+
+- **Postman:** importa la colección y ejecútala con el *Collection Runner*, en orden.
+- **Línea de comandos:** `npx newman run postman/Tandem-P3-GraphQL.postman_collection.json` (desde la raíz del repositorio).
+
+## Despliegue (Render + MongoDB Atlas)
+
+1. **Atlas:** crea un clúster, un usuario de base de datos y, en *Network Access*, permite el acceso desde cualquier IP (`0.0.0.0/0`), porque Render Free no tiene IP fija. Copia la URI `mongodb+srv://...`.
+2. **Render:** crea un *Web Service* desde el repositorio con *Root Directory* `backend`, *Build Command* `npm install` y *Start Command* `npm start`.
+3. **Variables de entorno en Render:** `MONGODB_URI` (la de Atlas), `MONGODB_DB`, `JWT_SECRET`, `JWT_EXPIRES` y `NODE_ENV=production`. `CORS_ORIGIN` (URL del frontend) es opcional mientras no haya un frontend desplegado. Render define `PORT` por su cuenta.
+4. **Datos de ejemplo:** el servidor ya no los carga al arrancar. Ejecuta `npm run seed` **una vez** en local con `MONGODB_URI` apuntando a Atlas.
+
+## Flujo de trabajo del equipo
+
+Una rama por tarea (`feature/faseN-...`), pull request a `main` con "Closes #n" y al menos una revisión aprobada.
+Las tareas están en los issues del milestone *Producto 3 · 30/11/2026*.
