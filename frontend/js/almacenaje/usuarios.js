@@ -1,81 +1,105 @@
 // js/almacenaje/usuarios.js
-// Usuarios y sesión guardados en localStorage (operaciones síncronas)
+// Usuarios y sesión: llamadas a la API GraphQL del servidor (todas las funciones devuelven promesas).
+// La sesión vive en el servidor (cookie httpOnly): aquí no se guarda nada.
+import { ErrorApi, graphql } from "../api.js";
 
-const CLAVE_USUARIOS = "tandem-usuarios";
-const CLAVE_SESSION = "tandem-sesion";
-
-/** ------------- FUNCIONES INTERNAS -------------  */
-function leer(clave, porDefecto) {
-  try {
-    const texto = localStorage.getItem(clave);
-    return texto ? JSON.parse(texto) : porDefecto;
-  } catch (error) {
-    return porDefecto;
-  }
-}
-
-function guardarUsuarios(usuarios) {
-  localStorage.setItem(CLAVE_USUARIOS, JSON.stringify(usuarios));
-}
+/** Campos del usuario que pide cada consulta (nunca la contraseña: el servidor no la expone). */
+const CAMPOS_USUARIO = "id nombre email rol";
 
 /** ------------- USUARIOS -------------  */
 
-// Devuelve siempre un array (vacío si no hay datos o están corruptos)
-export function obtenerUsuarios() {
-  const usuarios = leer(CLAVE_USUARIOS, []);
-  return Array.isArray(usuarios) ? usuarios : [];
+/**
+ * Devuelve todos los usuarios (un usuario normal solo puede ver el suyo; lo decide el servidor).
+ * @returns {Promise<Array<{ id:string, nombre:string, email:string, rol:string }>>}
+ * @throws {ErrorApi}
+ */
+export async function obtenerUsuarios() {
+  const datos = await graphql(`query { usuarios { ${CAMPOS_USUARIO} } }`);
+  return datos.usuarios;
 }
 
-// Devuelve true si se da de alta y false si el correo ya existe.
-export function altaUsuario(usuario) {
-  const usuarios = obtenerUsuarios();
-  const email = usuario.email.trim().toLowerCase();
+/**
+ * Da de alta un usuario.
+ * @param {{ nombre:string, email:string, password:string, rol?:string }} usuario - `rol` ("ADMIN" o "USUARIO")
+ *   solo lo tiene en cuenta el servidor si quien lo pide es administrador.
+ * @returns {Promise<boolean>} true si se da de alta y false si el email ya existe (como en el P2).
+ * @throws {ErrorApi} Cualquier otro error (datos no válidos, sin permiso, red...); `campo` indica el campo del formulario.
+ */
+export async function altaUsuario(usuario) {
+  const { nombre, email, password, rol } = usuario;
+  const input = { nombre, email: email.trim(), password, ...(rol && { rol }) };
 
-  if (usuarios.some((u) => u.email.toLowerCase() === email)) return false;
-
-  usuarios.push({ ...usuario, email });
-  guardarUsuarios(usuarios);
-
-  return true;
+  try {
+    await graphql(
+      `mutation AltaUsuario($input: UsuarioInput!) {
+        altaUsuario(input: $input) { ${CAMPOS_USUARIO} }
+      }`,
+      { input },
+    );
+    return true;
+  } catch (error) {
+    // El servidor responde BAD_USER_INPUT con campo "email" y este texto cuando el email ya existe
+    if (error instanceof ErrorApi && error.campo === "email" && /ya existe/i.test(error.message)) {
+      return false;
+    }
+    throw error;
+  }
 }
 
-// Borra un usuario. Si era el que tenía la sesión abierta, la cierra.
-export function borrarUsuario(email) {
-  const correo = email.trim().toLowerCase();
-  const restantes = obtenerUsuarios().filter(
-    (u) => u.email.toLowerCase() !== correo,
+/**
+ * Borra un usuario y, en cascada (lo hace el servidor), todos sus intercambios.
+ * @param {string} email
+ * @returns {Promise<boolean>} true si se ha borrado.
+ * @throws {ErrorApi} NOT_FOUND si no existe, FORBIDDEN si no tienes permiso (p. ej. un admin no puede borrarse a sí mismo).
+ */
+export async function borrarUsuario(email) {
+  const datos = await graphql(
+    `mutation BorrarUsuario($email: String!) { borrarUsuario(email: $email) }`,
+    { email: email.trim() },
   );
-
-  guardarUsuarios(restantes);
-
-  if (localStorage.getItem(CLAVE_SESSION) === correo) cerrarSesion();
+  return datos.borrarUsuario;
 }
 
 /** ------------- SESIÓN ------------- */
 
-// Si el correo y la contraseña son correctos, guarda el correo como sesión y devuelve true
-export function loguearUsuario(email, password) {
-  const correo = email.trim().toLowerCase();
-  const usuario = obtenerUsuarios().find(
-    (u) => u.email === correo && u.password === password,
+/**
+ * Inicia sesión. El servidor guarda la sesión y envía la cookie.
+ * @param {string} email
+ * @param {string} password
+ * @returns {Promise<{ id:string, nombre:string, email:string, rol:string }>} El usuario que ha entrado.
+ * @throws {ErrorApi} BAD_USER_INPUT si las credenciales no son correctas, TOO_MANY_REQUESTS si hay demasiados intentos fallidos.
+ */
+export async function loguearUsuario(email, password) {
+  const datos = await graphql(
+    `mutation Login($email: String!, $password: String!) {
+      login(email: $email, password: $password) { ${CAMPOS_USUARIO} }
+    }`,
+    { email: email.trim(), password },
   );
-
-  if (!usuario) return false;
-
-  localStorage.setItem(CLAVE_SESSION, correo);
-
-  return true;
+  return datos.login;
 }
 
-// Devuelve el usuario con la sesión abierta o null si no hay nadie.
-export function obtenerUsuarioActivo() {
-  const email = localStorage.getItem(CLAVE_SESSION);
-
-  if (!email) return null;
-
-  return obtenerUsuarios().find((u) => u.email === email) || null;
+/**
+ * Devuelve el usuario con la sesión abierta.
+ * @returns {Promise<{ id:string, nombre:string, email:string, rol:string }|null>} null si no hay sesión
+ *   (api.js ya lleva al login si la página no es la de login).
+ * @throws {ErrorApi} Cualquier error que no sea "no hay sesión" (red, servidor...).
+ */
+export async function obtenerUsuarioActivo() {
+  try {
+    const datos = await graphql(`query { yo { ${CAMPOS_USUARIO} } }`);
+    return datos.yo;
+  } catch (error) {
+    if (error instanceof ErrorApi && error.code === "UNAUTHENTICATED") return null;
+    throw error;
+  }
 }
 
-export function cerrarSesion() {
-  localStorage.removeItem(CLAVE_SESSION);
+/**
+ * Cierra la sesión: el servidor la destruye y borra la cookie.
+ * @returns {Promise<void>}
+ * @throws {ErrorApi}
+ */
+export async function cerrarSesion() {
+  await graphql("mutation { logout }");
 }
