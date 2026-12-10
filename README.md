@@ -100,7 +100,7 @@ el `email` del intercambio o del usuario coincide con el de la sesión).
 
 - `express-session` + `connect-mongo`: la sesión se guarda en la colección `sessions` y sobrevive a un reinicio del servidor.
 - Cookie `httpOnly`, `secure` en HTTPS y `sameSite: "lax"`. El frontend **no guarda nada**: ni token ni usuario.
-- `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId` y `rol`. `logout` la destruye y borra la cookie.
+- `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId`; el rol se lee de Mongo en cada petición (así un `cambiarRol` se aplica al momento). `logout` la destruye y borra la cookie.
 - Desaparece el JWT: `jsonwebtoken`, `JWT_SECRET` y la cabecera `Authorization`. Se añade `SESSION_SECRET` (obligatoria).
 
 ### Cambios en el esquema GraphQL
