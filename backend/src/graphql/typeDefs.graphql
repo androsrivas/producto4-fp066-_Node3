@@ -25,12 +25,6 @@ type Intercambio {
     autor: Usuario
 }
 
-"Respuesta del login"
-type AuthPayload {
-    token: String!
-    usuario: Usuario!
-}
-
 "Cuántos intercambios hay de un tipo"
 type EstadisticaTipo {
     tipo: TipoIntercambio!
@@ -68,7 +62,7 @@ input FiltroIntercambio {
 }
 
 type Query {
-    "Usuario autenticado (a partir del JWT)"
+    "Usuario autenticado (a partir de la sesión)"
     yo: Usuario
     usuarios: [Usuario!]!
     intercambios(filtro: FiltroIntercambio): [Intercambio!]!
@@ -79,8 +73,8 @@ type Query {
 }
 
 type Mutation {
-    "Pública: devuelve el token JWT"
-    login(email: String!, password: String!): AuthPayload!
+    "Pública: inicia la sesión (cookie httpOnly) y devuelve el usuario"
+    login(email: String!, password: String!): Usuario!
     logout: Boolean!
 
     altaUsuario(input: UsuarioInput!): Usuario!
