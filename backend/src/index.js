@@ -13,12 +13,15 @@ import { conectar, cerrar } from "./db/conexion.js";
 import { inicializar } from "./db/inicializar.js";
 import { resolvers } from "./graphql/resolvers/index.js";
 import { crearFormatearError } from "./utils/errores.js";
+import { crearSesion } from "./auth/sesion.js";
 
 const app = express();
+// Detrás del proxy HTTPS (CodeSandbox) Express ve HTTP: sin esto, la cookie `secure` no se enviaría.
+if (config.produccion) app.set("trust proxy", 1);
 // Cabeceras de seguridad. Fuera de producción se desactiva solo la CSP para que funcione Apollo Sandbox.
 app.use(helmet({ contentSecurityPolicy: config.produccion ? undefined : false }));
-// CORS: solo los orígenes de CORS_ORIGIN; si está vacío, cualquiera (desarrollo)
-app.use(cors(config.corsOrigenes.length ? { origin: config.corsOrigenes } : undefined));
+// CORS: solo los orígenes de CORS_ORIGIN, con cookies (credentials). Si está vacío no se permite ningún origen externo cno cookies: el frontend lo sirve el propio Express (#2), mismo origen.
+app.use(cors(config.corsOrigenes.length ? { origin: config.corsOrigenes, credentials: true } : undefined));
 app.use(express.json());
 
 // Ruta de prueba para verificar que Express responde
@@ -33,6 +36,11 @@ await conectar();
 console.log("Conectado a MongoDB");
 await inicializar();
 console.log("Colecciones e índices listos");
+
+// Sesión en el servidor (después de conectar: el store usa el cliente de Mongo).
+// Se registra antes de /graphql para que los resolvers tengan req.session. Socket.io (#21) reutilizará `sesion`.
+const sesion = crearSesion();
+app.use(sesion);
 
 // Los datos de ejemplo se cargan aparte con: npm run seed
 const servidorApollo = new ApolloServer({
@@ -62,4 +70,3 @@ async function apagar() {
 
 process.on("SIGINT", apagar); // Ctrl+C
 process.on("SIGTERM", apagar); // parada desde Docker / CodeSandbox
-
