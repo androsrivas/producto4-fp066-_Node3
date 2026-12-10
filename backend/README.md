@@ -20,7 +20,7 @@ Desde la raíz del repositorio:
 docker compose up -d          # MongoDB en localhost:27017
 cd backend
 npm install
-cp .env.example .env          # y edita SESSION_sECRET (ver tabla de variables)
+cp .env.example .env          # y edita SESSION_SECRET (ver tabla de variables)
 npm run seed                  # carga los datos de ejemplo
 npm run dev                   # servidor con recarga en http://localhost:4000/graphql
 ```
