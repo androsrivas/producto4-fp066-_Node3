@@ -20,7 +20,7 @@ Desde la raíz del repositorio:
 docker compose up -d          # MongoDB en localhost:27017
 cd backend
 npm install
-cp .env.example .env          # y edita JWT_SECRET (ver tabla de variables)
+cp .env.example .env          # y edita SESSION_sECRET (ver tabla de variables)
 npm run seed                  # carga los datos de ejemplo
 npm run dev                   # servidor con recarga en http://localhost:4000/graphql
 ```
@@ -44,10 +44,10 @@ El servidor no arranca si falta una variable obligatoria. `.env` no se sube al r
 | Variable | Obligatoria | Valor por defecto | Descripción |
 |---|---|---|---|
 | `MONGODB_URI` | Sí | | URI de MongoDB. Local: `mongodb://localhost:27017`. Atlas: la `mongodb+srv://...` |
-| `JWT_SECRET` | Sí | | Secreto para firmar los tokens. Largo y privado. Generar con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `MONGODB_DB` | No | `tandem` | Nombre de la base de datos |
 | `PORT` | No | `4000` | Puerto de Express |
-| `JWT_EXPIRES` | No | `2h` | Caducidad del token (formato de `jsonwebtoken`) |
+| `SESSION_SECRET` | Sí | | Secreto que firma la cookie de sesión. Largo y privado. Generar con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
+| `SESSION_MAX_AGE_MIN` | No | `120` | Minutos que dura la sesión |
 | `NODE_ENV` | No | | `production` oculta los detalles de los errores internos y desactiva la landing page de Apollo |
 | `CORS_ORIGIN` | No | cualquiera | Orígenes permitidos por CORS, separados por comas (la URL del frontend). Vacío = cualquier origen; conviene fijarlo cuando haya un frontend desplegado |
 | `LOGIN_MAX_INTENTOS` | No | `5` | Intentos de login fallidos por email antes de bloquear |

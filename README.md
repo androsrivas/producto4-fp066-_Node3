@@ -24,7 +24,7 @@ Instrucciones completas en [`backend/README.md`](backend/README.md). Resumen, de
 docker compose up -d          # MongoDB en localhost:27017
 cd backend
 npm install
-cp .env.example .env          # y edita JWT_SECRET
+cp .env.example .env          # y edita SESSION_SECRET
 npm run seed                  # datos de ejemplo
 npm run dev                   # http://localhost:4000/graphql
 ```
