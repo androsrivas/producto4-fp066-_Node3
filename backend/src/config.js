@@ -19,8 +19,10 @@ export const config = {
     port: Number(process.env.PORT) || 4000,
     mongoUri: required("MONGODB_URI"),
     mongoDb: process.env.MONGODB_DB || "tandem",
-    jwtSecret: required("JWT_SECRET"),
-    jwtExpires: process.env.JWT_EXPIRES || "2h",
+    // Secreto con el que express-session firma la cookie de sesión
+    sessionSecret: required("SESSION_SECRET"),
+    // Duración de la sesión (cookie y documento en Mongo)
+    sessionMaxAgeMs: (Number(process.env.SESSION_MAX_AGE_MIN) || 120) * 60 * 1000,
     // En producción (NODE_ENV=production) los errores no revelan detalles internos
     produccion: process.env.NODE_ENV === "production",
     // Orígenes permitidos por CORS, separados por comas. Vacío = cualquier origen (solo desarrollo).
