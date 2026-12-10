@@ -20,7 +20,7 @@ const app = express();
 if (config.produccion) app.set("trust proxy", 1);
 // Cabeceras de seguridad. Fuera de producción se desactiva solo la CSP para que funcione Apollo Sandbox.
 app.use(helmet({ contentSecurityPolicy: config.produccion ? undefined : false }));
-// CORS: solo los orígenes de CORS_ORIGIN, con cookies (credentials). Si está vacío no se permite ningún origen externo cno cookies: el frontend lo sirve el propio Express (#2), mismo origen.
+// CORS: solo los orígenes de CORS_ORIGIN, con cookies (credentials). Si está vacío no se permite ningún origen externo con cookies: el frontend lo sirve el propio Express (#2), mismo origen.
 app.use(cors(config.corsOrigenes.length ? { origin: config.corsOrigenes, credentials: true } : undefined));
 app.use(express.json());
 
