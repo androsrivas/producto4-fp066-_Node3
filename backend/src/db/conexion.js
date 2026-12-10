@@ -33,6 +33,17 @@ export function getDb() {
 }
 
 /**
+ * Devuelve el cliente de MongoDB ya conectado (para el store de sesiones).
+ * Cuando se migre a Mongoose (#4) devolverá mongoose.connection.getClient().
+ * @returns {MongoClient}
+ * @throws {Error} Si todavía no se ha llamado a conectar().
+ */
+export function getCliente() {
+    if (!cliente) throw new Error("MongoDB no está conectado: llama antes a conectar().");
+    return cliente;
+}
+
+/**
  * Cierra la conexión con MongoDB (si la hay).
  * @returns {Promise<void>}
  */
