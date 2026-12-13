@@ -49,7 +49,7 @@ El servidor no arranca si falta una variable obligatoria. `.env` no se sube al r
 | `SESSION_SECRET` | Sí | | Secreto que firma la cookie de sesión. Largo y privado. Generar con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `SESSION_MAX_AGE_MIN` | No | `120` | Minutos que dura la sesión |
 | `NODE_ENV` | No | | `production` oculta los detalles de los errores internos y desactiva la landing page de Apollo |
-| `CORS_ORIGIN` | No | cualquiera | Orígenes permitidos por CORS, separados por comas (la URL del frontend). Vacío = cualquier origen; conviene fijarlo cuando haya un frontend desplegado |
+| `CORS_ORIGIN` | No | cualquiera | Orígenes permitidos por CORS, separados por comas. **Solo se usa fuera de producción** (Apollo Sandbox, Postman): en producción el frontend lo sirve el mismo Express, es el mismo origen y no se aplica CORS. Vacío = cualquier origen |
 | `LOGIN_MAX_INTENTOS` | No | `5` | Intentos de login fallidos por email antes de bloquear |
 | `LOGIN_VENTANA_MIN` | No | `15` | Minutos de bloqueo |
 
@@ -157,7 +157,7 @@ Los errores llevan un código en `extensions.code`:
 
 - Contraseñas con **bcrypt**; el hash nunca sale en la API.
 - **JWT** firmado con `JWT_SECRET`, con caducidad.
-- **helmet** (cabeceras de seguridad) y **CORS** restringido con `CORS_ORIGIN`.
+- **helmet** (cabeceras de seguridad, con CSP en producción) y **CORS** solo en desarrollo (en producción el frontend y la API comparten origen).
 - Límite de **intentos de login** por email (5 fallos, 15 minutos) y tiempo de respuesta constante, exista o no el usuario.
 - Los errores internos y el stacktrace no se envían al cliente en producción.
 
@@ -174,7 +174,7 @@ Con el servidor en marcha y los datos de ejemplo cargados:
 
 1. **Atlas:** crea un clúster, un usuario de base de datos y, en *Network Access*, permite el acceso desde cualquier IP (`0.0.0.0/0`), porque Render Free no tiene IP fija. Copia la URI `mongodb+srv://...`.
 2. **Render:** crea un *Web Service* desde el repositorio con *Root Directory* `backend`, *Build Command* `npm install` y *Start Command* `npm start`.
-3. **Variables de entorno en Render:** `MONGODB_URI` (la de Atlas), `MONGODB_DB`, `JWT_SECRET`, `JWT_EXPIRES` y `NODE_ENV=production`. `CORS_ORIGIN` (URL del frontend) es opcional mientras no haya un frontend desplegado. Render define `PORT` por su cuenta.
+3. **Variables de entorno en Render:** `MONGODB_URI` (la de Atlas), `MONGODB_DB`, `JWT_SECRET`, `JWT_EXPIRES` y `NODE_ENV=production`. `CORS_ORIGIN` no hace falta: en producción no se aplica CORS porque el frontend lo sirve el mismo Express. Render define `PORT` por su cuenta.
 4. **Datos de ejemplo:** el servidor ya no los carga al arrancar. Ejecuta `npm run seed` **una vez** en local con `MONGODB_URI` apuntando a Atlas.
 
 ## Flujo de trabajo del equipo

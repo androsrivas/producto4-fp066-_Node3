@@ -5,6 +5,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { config } from "./config.js";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { ApolloServer } from "@apollo/server";
 import { ApolloServerPluginLandingPageDisabled } from "@apollo/server/plugin/disabled";
 import { expressMiddleware } from "@as-integrations/express5";
@@ -18,17 +19,40 @@ import { crearSesion } from "./auth/sesion.js";
 const app = express();
 // Detrás del proxy HTTPS (CodeSandbox) Express ve HTTP: sin esto, la cookie `secure` no se enviaría.
 if (config.produccion) app.set("trust proxy", 1);
+
+// Carpeta del frontend (ruta relativa a este fichero, no al directorio desde donde se lanza node)
+const rutaFrontend = fileURLToPath(new URL("../../frontend", import.meta.url));
+
 // Cabeceras de seguridad. Fuera de producción se desactiva solo la CSP para que funcione Apollo Sandbox.
-app.use(helmet({ contentSecurityPolicy: config.produccion ? undefined : false }));
-// CORS: solo los orígenes de CORS_ORIGIN, con cookies (credentials). 
-// Si está vacío no se permite ningún origen externo con cookies: el frontend lo sirve el propio Express (#2), mismo origen.
-app.use(cors(config.corsOrigenes.length ? { origin: config.corsOrigenes, credentials: true } : undefined));
+// En producción la CSP deja cargar solo lo que usa el frontend: Bootstrap y jQuery (CDN) y la fuente Poppins.
+app.use(
+    helmet({
+        contentSecurityPolicy: config.produccion
+            ? {
+                  directives: {
+                      "script-src": ["'self'", "https://cdn.jsdelivr.net", "https://code.jquery.com"],
+                      "style-src": ["'self'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
+                      "font-src": ["'self'", "https://fonts.gstatic.com"],
+                  },
+              }
+            : false,
+    }),
+);
+// CORS solo en desarrollo (Apollo Sandbox, Postman). En producción el frontend se sirve desde
+// este mismo servidor, así que es el mismo origen y no hace falta (ni es seguro) abrirlo a otros.
+if (!config.produccion) {
+    app.use(cors(config.corsOrigenes.length ? { origin: config.corsOrigenes, credentials: true } : undefined));
+}
 app.use(express.json());
 
 // Ruta de prueba para verificar que Express responde
 app.get("/healthy", (req, res) => {
     res.json({ estado: "ok", hora: new Date().toISOString() });
 });
+
+// Una sola aplicación: Express sirve también el frontend (mismo origen que /graphql)
+app.get("/", (req, res) => res.redirect("/pages/index.html"));
+app.use(express.static(rutaFrontend));
 
 // Esquema GraphQL (ruta relativa a este fichero, no al directorio desde donde se lanza node)
 const typeDefs = readFileSync(new URL("./graphql/typeDefs.graphql", import.meta.url), "utf8");
