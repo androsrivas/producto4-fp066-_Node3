@@ -2,7 +2,9 @@
 // Repositorio de intercambios y de la selección del Dashboard (versión MONGODB). Mantiene las
 // mismas funciones que la versión en memoria, así que los resolvers no cambian. Es el único
 // módulo que sabe dónde se guardan los intercambios.
-import { ObjectId } from "mongodb";
+import mongoose from "mongoose";
+
+const { ObjectId } = mongoose.mongo;
 import { getDb } from "../db/conexion.js";
 
 /**
