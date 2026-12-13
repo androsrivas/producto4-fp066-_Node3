@@ -13,8 +13,11 @@ import { conectar, cerrar } from "./db/conexion.js";
 import { inicializar } from "./db/inicializar.js";
 import { resolvers } from "./graphql/resolvers/index.js";
 import { crearFormatearError } from "./utils/errores.js";
+import { crearServidor } from "./servidor.js";
 
 const app = express();
+// Detrás del proxy de CodeSandbox o Render (que ponen el HTTPS) las cookies "secure" y req.protocol dependen de esto
+app.set("trust proxy", 1);
 // Cabeceras de seguridad. Fuera de producción se desactiva solo la CSP para que funcione Apollo Sandbox.
 app.use(helmet({ contentSecurityPolicy: config.produccion ? undefined : false }));
 // CORS: solo los orígenes de CORS_ORIGIN; si está vacío, cualquiera (desarrollo)
@@ -49,8 +52,11 @@ await servidorApollo.start();
 
 app.use("/graphql", expressMiddleware(servidorApollo, { context: crearContexto }));
 
-app.listen(config.port, () => {
-    console.log(`Servidor en http://localhost:${config.port}`);
+// http.Server o https.Server: Socket.io (#21) se engancha a este mismo objeto
+export const { server, seguro } = crearServidor(app);
+
+server.listen(config.port, () => {
+    console.log(`Servidor en ${seguro ? "https" : "http"}://localhost:${config.port}`);
 });
 
 /** Cierra MongoDB y termina el proceso (Ctrl+C o parada del servidor) */

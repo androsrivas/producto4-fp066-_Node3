@@ -1,6 +1,7 @@
 // src/config.js
 // Lee la configuración del entorno (.env) y falla si falta algo
 import "dotenv/config";
+import { fileURLToPath } from "node:url";
 
 /**
  * Devuelve el valor de una variable de entorno obligatoria
@@ -19,6 +20,9 @@ export const config = {
     port: Number(process.env.PORT) || 4000,
     mongoUri: required("MONGODB_URI"),
     mongoDb: process.env.MONGODB_DB || "tandem",
+    // Certificado y clave para HTTPS. Si los ficheros no existen, el servidor arranca en HTTP.
+    httpsClave: process.env.HTTPS_KEY || fileURLToPath(new URL("../certs/key.pem", import.meta.url)),
+    httpsCert: process.env.HTTPS_CERT || fileURLToPath(new URL("../certs/cert.pem", import.meta.url)),
     jwtSecret: required("JWT_SECRET"),
     jwtExpires: process.env.JWT_EXPIRES || "2h",
     // En producción (NODE_ENV=production) los errores no revelan detalles internos
