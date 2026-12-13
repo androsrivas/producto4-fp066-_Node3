@@ -13,7 +13,7 @@ import * as usuariosRepo from "../repositories/usuarios.js";
 /**
  * Lee el id de usuario de la sesión (`req.session.usuarioId`) y carga el usuario al que pertenece.
  * Si no hay sesión o el usuario ya no existe, el usuario del contexto es null
- * (la operación se rechaza después con `requerirAuth`, no aquí).
+ * (la operación se rechaza después con `requerirAuth`, no aquí). Si el usuario ya no existe (sesión huérfana: usuario borrado o seed recargado), se quita `usuarioId` de la sesión para no buscarlo en cada petición.
  * @param {{ req: import("express").Request, res: import("express").Response }} params - Petición y respuesta de Express.
  * @returns {Promise<Contexto>} Contexto con el usuario autenticado o null.
  */
@@ -22,7 +22,11 @@ export async function crearContexto({ req, res }) {
     if (!usuarioId) return { usuario: null, req, res };
 
     const usuario = await usuariosRepo.buscarPorId(usuarioId);
-    if (!usuario) return { usuario: null, req, res };
+    if (!usuario) {
+        // No se destruye la sesión: login y logout usan req.session en esta misma petición.
+        delete req.session.usuarioId;
+        return { usuario: null, req, res }; 
+    }
 
     const { passwordHash, ...usuarioSinHash } = usuario;
     return { usuario: usuarioSinHash, req, res };
