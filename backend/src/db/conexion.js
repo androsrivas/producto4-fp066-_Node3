@@ -62,16 +62,6 @@ export async function conectar() {
 }
 
 /**
- * Devuelve la base de datos nativa ya conectada (la usan los repositorios del P3 hasta que pasen a Mongoose, #8).
- * @returns {import("mongodb").Db}
- * @throws {Error} Si todavía no se ha llamado a conectar().
- */
-export function getDb() {
-    if (mongoose.connection.readyState !== 1) throw new Error("MongoDB no está conectado: llama antes a conectar().");
-    return mongoose.connection.db;
-}
-
-/**
  * Cierra la conexión con MongoDB (si la hay). La usan SIGINT y SIGTERM.
  * @returns {Promise<void>}
  */

@@ -10,7 +10,7 @@ import { ApolloServerPluginLandingPageDisabled } from "@apollo/server/plugin/dis
 import { expressMiddleware } from "@as-integrations/express5";
 import { crearContexto } from "./graphql/contexto.js";
 import { conectar, cerrar } from "./db/conexion.js";
-import { inicializar } from "./db/inicializar.js";
+import { prepararModelos } from "./models/index.js";
 import { resolvers } from "./graphql/resolvers/index.js";
 import { crearFormatearError } from "./utils/errores.js";
 
@@ -30,8 +30,8 @@ app.get("/healthy", (req, res) => {
 const typeDefs = readFileSync(new URL("./graphql/typeDefs.graphql", import.meta.url), "utf8");
 
 await conectar(); // el log de conexión lo escribe db/conexion.js
-await inicializar();
-console.log("Colecciones e índices listos");
+await prepararModelos();
+console.log("Modelos e índices listos");
 
 // Los datos de ejemplo se cargan aparte con: npm run seed
 const servidorApollo = new ApolloServer({
