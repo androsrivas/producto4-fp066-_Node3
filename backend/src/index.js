@@ -28,14 +28,14 @@ app.use(
             ? {
                   directives: {
                       "script-src": ["'self'", "https://cdn.jsdelivr.net", "https://code.jquery.com"],
-                      "style-src": ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
+                      "style-src": ["'self'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
                       "font-src": ["'self'", "https://fonts.gstatic.com"],
                   },
               }
             : false,
     }),
 );
-// CORS solo en desarrollo (Apollo Sandbox, Postman, Live Server). En producción el frontend se sirve desde
+// CORS solo en desarrollo (Apollo Sandbox, Postman). En producción el frontend se sirve desde
 // este mismo servidor, así que es el mismo origen y no hace falta (ni es seguro) abrirlo a otros.
 if (!config.produccion) {
     app.use(cors(config.corsOrigenes.length ? { origin: config.corsOrigenes, credentials: true } : undefined));
