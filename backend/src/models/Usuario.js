@@ -43,7 +43,8 @@ const esquemaUsuario = new mongoose.Schema(
     },
 );
 
-// Plugin propio: id en lugar de _id, nunca devuelve passwordHash, buscarPorIdSeguro() y .plano()
+// Plugin propio: id en lugar de _id, buscarPorIdSeguro() y .plano(). `ocultos` quita passwordHash de toJSON,
+// pero con lean()/.plano() lo que lo protege es el select:false del esquema (por eso solo el login lo pide con "+passwordHash").
 esquemaUsuario.plugin(salidaLimpia, { ocultos: ["passwordHash"] });
 
 // Para contar administradores (no se puede quitar el rol al último admin)
