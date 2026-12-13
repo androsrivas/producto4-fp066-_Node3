@@ -3,9 +3,9 @@
 // mismas funciones que la versión en memoria, así que los resolvers no cambian. Es el único
 // módulo que sabe dónde se guardan los intercambios.
 import mongoose from "mongoose";
+import { getDb } from "../db/conexion.js";
 
 const { ObjectId } = mongoose.mongo;
-import { getDb } from "../db/conexion.js";
 
 /**
  * Colección de intercambios.

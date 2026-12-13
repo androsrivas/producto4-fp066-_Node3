@@ -3,9 +3,9 @@
 // en memoria, así que los resolvers y el contexto no cambian. Es el único módulo que sabe
 // dónde se guardan los usuarios.
 import mongoose from "mongoose";
+import { getDb } from "../db/conexion.js";
 
 const { ObjectId } = mongoose.mongo;
-import { getDb } from "../db/conexion.js";
 
 /** Código de error de MongoDB para una clave duplicada (índice único de email). */
 const ERROR_DUPLICADO = 11000;
