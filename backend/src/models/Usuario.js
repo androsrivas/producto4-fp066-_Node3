@@ -1,8 +1,12 @@
 // src/models/Usuario.js
 // Modelo Mongoose de usuarios: esquema con validaciones, índice único de email, rol y hooks de integridad
 import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import { salidaLimpia } from "../plugins/salidaLimpia.js";
-import { esEmail } from "../utils/validacion.js";
+import { esEmail, NOMBRE_RE } from "../utils/validacion.js";
+
+/** Rondas de bcrypt (coste del hash) */
+export const RONDAS_BCRYPT = 10;
 
 /** Roles de la aplicación (en GraphQL se exponen como el enum Rol { ADMIN USUARIO }) */
 export const ROLES = ["admin", "usuario"];
@@ -15,6 +19,7 @@ const esquemaUsuario = new mongoose.Schema(
             trim: true,
             minlength: [2, "El nombre debe tener entre 2 y 50 caracteres"],
             maxlength: [50, "El nombre debe tener entre 2 y 50 caracteres"],
+            match: [NOMBRE_RE, "El nombre solo puede contener letras, espacios, puntos, apóstrofos y guiones"],
         },
         email: {
             type: String,
@@ -47,11 +52,34 @@ const esquemaUsuario = new mongoose.Schema(
 // pero con lean()/.plano() lo que lo protege es el select:false del esquema (por eso solo el login lo pide con "+passwordHash").
 esquemaUsuario.plugin(salidaLimpia, { ocultos: ["passwordHash"] });
 
-// Para contar administradores (no se puede quitar el rol al último admin)
-esquemaUsuario.index({ rol: 1 });
+// Índice parcial: solo se usa para contar administradores (no se puede quitar el rol al último admin) y ocupa casi nada
+esquemaUsuario.index({ rol: 1 }, { name: "admins_parcial", partialFilterExpression: { rol: "admin" } });
 
-// Middleware: las actualizaciones (findOneAndUpdate, updateOne...) pasan también por las validaciones del esquema
-esquemaUsuario.pre(["findOneAndUpdate", "updateOne"], function activarValidadores() {
+// Contraseña en claro: es un virtual, no se guarda. Asignarla (Usuario.create({ ..., password })) dispara el hook de hash.
+esquemaUsuario.virtual("password").set(function guardarPassword(password) {
+    this._password = password;
+});
+
+// Hook: calcula el hash con bcrypt solo si se ha asignado una contraseña nueva. Es pre("validate") y no pre("save")
+// porque passwordHash es required y la validación se ejecuta antes del save.
+esquemaUsuario.pre("validate", async function calcularHash() {
+    if (!this._password) return;
+    this.passwordHash = await bcrypt.hash(this._password, RONDAS_BCRYPT);
+    this._password = undefined;
+});
+
+/**
+ * Comprueba una contraseña contra el hash del usuario. Hay que leer el documento sin lean() y con
+ * `.select("+passwordHash")`: los objetos de lean() no tienen métodos de instancia.
+ * @param {string} password - Contraseña en claro.
+ * @returns {Promise<boolean>} true si coincide.
+ */
+esquemaUsuario.methods.comprobarPassword = function comprobarPassword(password) {
+    return bcrypt.compare(password, this.passwordHash);
+};
+
+// Middleware: ninguna actualización se salta las validaciones del esquema
+esquemaUsuario.pre(["findOneAndUpdate", "updateOne", "updateMany", "findOneAndReplace", "replaceOne"], function activarValidadores() {
     this.setOptions({ runValidators: true });
 });
 

@@ -6,16 +6,14 @@ import { comprobarPassword, firmarToken, hashPassword, HASH_FALSO } from "../../
 import { errorValidacion, errorNoEncontrado, errorDemasiadosIntentos, requerirAuth } from "../../utils/errores.js";
 import { crearLimitador } from "../../utils/limiteIntentos.js";
 import { config } from "../../config.js";
-import { esEmail, longitudEntre } from "../../utils/validacion.js";
+import { esEmail, longitudEntre, NOMBRE_RE } from "../../utils/validacion.js";
 
 const ERROR_LOGIN = "Email o contraseña incorrectos";
 
 // Fallos de login por email: tras loginMaxIntentos fallos se bloquea durante la ventana
 const limiteLogin = crearLimitador({ max: config.loginMaxIntentos, ventanaMs: config.loginVentanaMs });
 
-// Mismas reglas que el Producto 2 (frontend/js/int_4_usuarios.js)
-// Letras (con tildes), espacios, punto, apóstrofo y guion. Debe empezar por letra.
-const NOMBRE_RE = /^\p{L}[\p{L} .'-]*$/u;
+// Mismas reglas que el Producto 2 (frontend/js/int_4_usuarios.js); NOMBRE_RE vive en utils/validacion.js
 const PASSWORD_MIN = 4;
 const PASSWORD_MAX = 30;
 
