@@ -3,7 +3,6 @@
 import { Usuario, Intercambio } from "../models/index.js";
 import * as usuariosRepo from "../repositories/usuarios.js";
 import * as intercambiosRepo from "../repositories/intercambios.js";
-import { hashPassword } from "../services/auth.js";
 
 export const USUARIOS_DEMO = [
   { nombre: "Laura Puig", email: "laura@tandem.com", password: "1234", rol: "admin" },
@@ -56,11 +55,10 @@ export async function cargarDatosDemo() {
   await Usuario.deleteMany({});
 
   for (const u of USUARIOS_DEMO) {
-    const passwordHash = await hashPassword(u.password);
     await usuariosRepo.crear({
       nombre: u.nombre,
       email: u.email,
-      passwordHash,
+      password: u.password, // en claro: el hook del modelo Usuario calcula el hash
       rol: u.rol,
     });
   }
