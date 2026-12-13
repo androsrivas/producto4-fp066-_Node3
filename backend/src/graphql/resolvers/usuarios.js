@@ -2,7 +2,8 @@
 // Resolvers de usuarios y autenticación
 import * as usuariosRepo from "../../repositories/usuarios.js";
 import * as intercambiosRepo from "../../repositories/intercambios.js";
-import { comprobarPassword, firmarToken, hashPassword, HASH_FALSO } from "../../services/auth.js";
+import bcrypt from "bcryptjs";
+import { firmarToken, HASH_FALSO } from "../../services/auth.js";
 import { errorValidacion, errorNoEncontrado, errorDemasiadosIntentos, requerirAuth } from "../../utils/errores.js";
 import { crearLimitador } from "../../utils/limiteIntentos.js";
 import { config } from "../../config.js";
@@ -76,17 +77,17 @@ export const resolversUsuarios = {
             const espera = limiteLogin.segundosRestantes(clave);
             if (espera > 0) throw errorDemasiadosIntentos(espera);
 
-            const usuario = await usuariosRepo.buscarPorEmail(email);
+            const usuario = await usuariosRepo.buscarParaLogin(email);
             // bcrypt se ejecuta siempre (con un hash de relleno si no existe el usuario) para tardar lo mismo
-            const correcta = await comprobarPassword(password, usuario?.passwordHash ?? HASH_FALSO);
+            const correcta = usuario ? await usuario.comprobarPassword(password) : await bcrypt.compare(password, HASH_FALSO);
             if (!usuario || !correcta) {
                 limiteLogin.registrarFallo(clave);
                 throw errorValidacion(ERROR_LOGIN);
             }
             limiteLogin.reiniciar(clave);
 
-            const token = firmarToken(usuario);
-            const { passwordHash, ...usuarioSinHash } = usuario;
+            const usuarioSinHash = usuario.toJSON(); // el plugin del modelo quita passwordHash
+            const token = firmarToken(usuarioSinHash);
             return { token, usuario: usuarioSinHash };
         },
 
@@ -116,8 +117,8 @@ export const resolversUsuarios = {
             requerirAuth(contexto);
             validarAlta(input);
 
-            const passwordHash = await hashPassword(input.password);
-            const usuario = await usuariosRepo.crear({ nombre: input.nombre.trim(), email: input.email, passwordHash });
+            // La contraseña en claro llega al modelo, cuyo hook de validate la convierte en hash bcrypt
+            const usuario = await usuariosRepo.crear({ nombre: input.nombre.trim(), email: input.email, password: input.password });
             if (!usuario) throw errorValidacion("Ya existe un usuario con este email.", "email");
             return usuario;
         },

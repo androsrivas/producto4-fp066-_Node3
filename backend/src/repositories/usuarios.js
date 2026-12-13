@@ -31,13 +31,23 @@ export async function listar() {
 }
 
 /**
- * Busca un usuario por email. ÚNICO caso que incluye el passwordHash, porque el login
- * necesita compararlo; el resolver lo elimina antes de responder.
+ * Busca un usuario por email (sin passwordHash).
  * @param {string} email
  * @returns {Promise<object|null>}
  */
 export async function buscarPorEmail(email) {
-    return conRol(await Usuario.findOne({ email: normalizar(email) }).select("+passwordHash").plano());
+    return conRol(await Usuario.findOne({ email: normalizar(email) }).plano());
+}
+
+/**
+ * Busca un usuario para el login. ÚNICA función que trae el passwordHash, y devuelve el documento de Mongoose
+ * (sin lean()) para poder llamar a `usuario.comprobarPassword(password)`: los objetos de lean() no tienen métodos.
+ * El resolver responde con `usuario.toJSON()`, que ya quita el hash gracias al plugin.
+ * @param {string} email
+ * @returns {Promise<import("mongoose").HydratedDocument<object>|null>}
+ */
+export async function buscarParaLogin(email) {
+    return Usuario.findOne({ email: normalizar(email) }).select("+passwordHash");
 }
 
 /**
@@ -51,12 +61,13 @@ export async function buscarPorId(id) {
 
 /**
  * Crea un usuario. Devuelve null si el email ya existe (error 11000 del índice único).
- * @param {{ nombre:string, email:string, passwordHash:string, rol?:string }} datos - El rol por defecto es "usuario".
+ * @param {{ nombre:string, email:string, password:string, rol?:string }} datos - Contraseña en claro: el hook del modelo
+ * calcula el hash con bcrypt. El rol por defecto es "usuario".
  * @returns {Promise<object|null>} El usuario creado (sin hash) o null si está duplicado.
  */
-export async function crear({ nombre, email, passwordHash, rol }) {
+export async function crear({ nombre, email, password, rol }) {
     try {
-        const usuario = await Usuario.create({ nombre, email, passwordHash, ...(rol && { rol }) });
+        const usuario = await Usuario.create({ nombre, email, password, ...(rol && { rol }) });
         return usuario.toJSON(); // el plugin quita passwordHash y deja id
     } catch (error) {
         if (error.code === ERROR_DUPLICADO) return null;
