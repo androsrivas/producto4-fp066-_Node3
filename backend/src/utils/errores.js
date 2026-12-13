@@ -1,6 +1,7 @@
 // src/utils/errores.js
 // Errores GraphQL con un código en extensions.code para que el cliente pueda distinguirlos.
 import { GraphQLError } from "graphql";
+import { puede } from "../auth/permisos.js";
 
 /**
  * Error de datos de entrada no válidos.
@@ -35,6 +36,14 @@ export function errorDemasiadosIntentos(segundos) {
 }
 
 /**
+ * Error de permisos: hay sesión, pero el rol no puede hacer esa acción o no sobre ese recurso.
+ * @returns {GraphQLError}
+ */
+export function errorProhibido() {
+    return new GraphQLError("No tienes permiso para realizar esta operación.", { extensions: { code: "FORBIDDEN", http: { status: 403 } } });
+}
+
+/**
  * Comprueba que la petición viene de un usuario autenticado.
  * @param {{ usuario: object|null }} contexto - Contexto de Apollo (ver graphql/contexto.js).
  * @returns {object} El usuario autenticado.
@@ -45,6 +54,20 @@ export function requerirAuth(contexto) {
         throw new GraphQLError("Debes iniciar sesión para realizar esta operación.", { extensions: { code: "UNAUTHENTICATED", http: { status: 401 } } });
     }
     return contexto.usuario;
+}
+
+/**
+ * Comprueba que hay sesión y que el usuario tiene permiso para la acción (matriz de auth/permisos.js).
+ * @param {{ usuario: object|null }} contexto - Contexto de Apollo (ver graphql/contexto.js).
+ * @param {string} accion - `recurso:acción`, sin alcance (p. ej. "intercambio:borrar").
+ * @param {{ email?: string }|null} [recurso] - Intercambio o usuario sobre el que se actúa. Con alcance `own`, tiene que ser suyo.
+ * @returns {object} El usuario autenticado.
+ * @throws {GraphQLError} UNAUTHENTICATED si no hay usuario; FORBIDDEN si no tiene permiso.
+ */
+export function requerirPermiso(contexto, accion, recurso) {
+    const usuario = requerirAuth(contexto);
+    if (!puede(usuario, accion, recurso)) throw errorProhibido();
+    return usuario;
 }
 
 /**
