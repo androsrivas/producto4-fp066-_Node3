@@ -30,10 +30,11 @@ npm run dev                   # http://localhost:4000/graphql
 ```
 
 ### Frontend
-Los módulos ES no funcionan abriendo el HTML con doble clic. Abre la carpeta en VS Code y usa **Live Server**
-(o Live Preview) sobre `frontend/pages/index.html`.
+Express sirve también el frontend (una sola aplicación, mismo origen que `/graphql`): con el servidor en marcha basta abrir
+`http://localhost:4000/`, que redirige a `/pages/index.html`. Ya no hace falta Live Server.
 
-> Cuando esté hecho el issue #2, Express servirá también el frontend: bastará con `npm start` y abrir `http://localhost:4000/`.
+En producción (`NODE_ENV=production`) helmet aplica una CSP que solo permite cargar Bootstrap y jQuery desde sus CDN y la fuente Poppins,
+y CORS queda desactivado porque el navegador y la API comparten origen.
 
 ## Plan del Producto 4
 

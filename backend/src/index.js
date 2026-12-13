@@ -5,6 +5,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { config } from "./config.js";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { ApolloServer } from "@apollo/server";
 import { ApolloServerPluginLandingPageDisabled } from "@apollo/server/plugin/disabled";
 import { expressMiddleware } from "@as-integrations/express5";
@@ -15,16 +16,40 @@ import { resolvers } from "./graphql/resolvers/index.js";
 import { crearFormatearError } from "./utils/errores.js";
 
 const app = express();
+
+// Carpeta del frontend (ruta relativa a este fichero, no al directorio desde donde se lanza node)
+const rutaFrontend = fileURLToPath(new URL("../../frontend", import.meta.url));
+
 // Cabeceras de seguridad. Fuera de producción se desactiva solo la CSP para que funcione Apollo Sandbox.
-app.use(helmet({ contentSecurityPolicy: config.produccion ? undefined : false }));
-// CORS: solo los orígenes de CORS_ORIGIN; si está vacío, cualquiera (desarrollo)
-app.use(cors(config.corsOrigenes.length ? { origin: config.corsOrigenes } : undefined));
+// En producción la CSP deja cargar solo lo que usa el frontend: Bootstrap y jQuery (CDN) y la fuente Poppins.
+app.use(
+    helmet({
+        contentSecurityPolicy: config.produccion
+            ? {
+                  directives: {
+                      "script-src": ["'self'", "https://cdn.jsdelivr.net", "https://code.jquery.com"],
+                      "style-src": ["'self'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
+                      "font-src": ["'self'", "https://fonts.gstatic.com"],
+                  },
+              }
+            : false,
+    }),
+);
+// CORS solo en desarrollo (Apollo Sandbox, Postman). En producción el frontend se sirve desde
+// este mismo servidor, así que es el mismo origen y no hace falta (ni es seguro) abrirlo a otros.
+if (!config.produccion) {
+    app.use(cors(config.corsOrigenes.length ? { origin: config.corsOrigenes, credentials: true } : undefined));
+}
 app.use(express.json());
 
 // Ruta de prueba para verificar que Express responde
 app.get("/healthy", (req, res) => {
     res.json({ estado: "ok", hora: new Date().toISOString() });
 });
+
+// Una sola aplicación: Express sirve también el frontend (mismo origen que /graphql)
+app.get("/", (req, res) => res.redirect("/pages/index.html"));
+app.use(express.static(rutaFrontend));
 
 // Esquema GraphQL (ruta relativa a este fichero, no al directorio desde donde se lanza node)
 const typeDefs = readFileSync(new URL("./graphql/typeDefs.graphql", import.meta.url), "utf8");
