@@ -1,13 +1,14 @@
 // src/data/demo.js
 // Datos de ejemplo para poder probar la aplicación.
+import { Usuario, Intercambio } from "../models/index.js";
 import * as usuariosRepo from "../repositories/usuarios.js";
 import * as intercambiosRepo from "../repositories/intercambios.js";
 import { hashPassword } from "../services/auth.js";
 
 export const USUARIOS_DEMO = [
-  { nombre: "Laura Puig", email: "laura@tandem.com", password: "1234" },
-  { nombre: "John Smith", email: "john@tandem.com", password: "abcd" },
-  { nombre: "Aya Tanaka", email: "aya@tandem.com", password: "5678" },
+  { nombre: "Laura Puig", email: "laura@tandem.com", password: "1234", rol: "admin" },
+  { nombre: "John Smith", email: "john@tandem.com", password: "abcd", rol: "usuario" },
+  { nombre: "Aya Tanaka", email: "aya@tandem.com", password: "5678", rol: "usuario" },
 ];
 
 export const INTERCAMBIOS_DEMO = [
@@ -45,19 +46,22 @@ export const INTERCAMBIOS_DEMO = [
 ];
 
 /**
- * Carga los usuarios e intercambios de ejemplo. Es idempotente: antes de crear cada usuario, borra sus intercambios y a él mismo, así que ejecutarla varias veces no duplica nada.
+ * Carga los usuarios e intercambios de ejemplo. Es idempotente: vacía las dos colecciones antes de insertar,
+ * así que ejecutarla varias veces deja siempre los mismos datos (1 admin y 2 usuarios normales).
  * Los errores no se capturan aquí: los gestiona seed.js.
  * @returns {Promise<void>}
  */
 export async function cargarDatosDemo() {
+  await Intercambio.deleteMany({});
+  await Usuario.deleteMany({});
+
   for (const u of USUARIOS_DEMO) {
-    await intercambiosRepo.borrarPorEmail(u.email);
-    await usuariosRepo.borrarPorEmail(u.email);
     const passwordHash = await hashPassword(u.password);
     await usuariosRepo.crear({
       nombre: u.nombre,
       email: u.email,
       passwordHash,
+      rol: u.rol,
     });
   }
   console.log("Usuarios cargados", (await usuariosRepo.listar()).length);
