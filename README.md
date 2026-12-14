@@ -161,8 +161,15 @@ Al conectarse, cada cliente entra en la room `user:<id>` y, si es admin, tambié
 
 ### Credenciales de demo
 
-Pendientes del seed con Mongoose (#9): habrá al menos un usuario `admin` y uno `usuario`.
-Mientras tanto, valen las del P3 (p. ej. `laura@tandem.com` / `1234`).
+`npm run seed` (desde `backend/`) vacía las colecciones `usuarios` e `intercambios` y carga estos datos; se puede repetir y siempre deja lo mismo.
+
+| Rol | Nombre | Email | Contraseña | Intercambios |
+|---|---|---|---|---|
+| `admin` | Laura Puig | `laura@tandem.com` | `1234` | 2 |
+| `usuario` | John Smith | `john@tandem.com` | `abcd` | 1 |
+| `usuario` | Aya Tanaka | `aya@tandem.com` | `5678` | 1 |
+
+Las contraseñas se guardan con hash bcrypt, nunca en claro.
 
 ## Frontend: organización y componentes
 
