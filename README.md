@@ -11,9 +11,8 @@ en una sola aplicación servida por Express, con:
 
 Stack: Node.js 22 · Express 5 · Apollo Server · MongoDB 7 · Mongoose · Socket.io · Vanilla JS (módulos ES) · Bootstrap 5.3.3.
 
-> **Estado (Fase 0).** El código del repositorio es todavía el del Producto 3: el frontend usa la persistencia del navegador
-> y el backend usa el driver nativo y JWT. Este README describe cómo arrancarlo **hoy**, el plan del P4 y los
-> **contratos** que el equipo ha acordado. La versión final del README se escribe en el issue #28.
+> **Estado (Fase 2).** Ya están la sesión en el servidor (#11), Express sirviendo el frontend (#2) y el cliente `api.js` (#14).
+> Mongoose, roles, Socket.io y HTTPS están en pull requests abiertas. Este README describe cómo arrancarlo **hoy**, el plan del P4 y los **contratos** que el equipo ha acordado. La versión final del README se escribe en la issue #28.
 
 ## Puesta en marcha (estado actual)
 

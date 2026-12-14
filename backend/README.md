@@ -1,11 +1,8 @@
-# Tándem · Backend (Producto 3, FP066, equipo Node3)
+# Tándem · Backend (Producto 4, FP066, equipo Node3)
 
 API GraphQL con **Node.js + Express + Apollo Server** y persistencia en **MongoDB** (driver nativo, sin ODM).
 Sustituye a la persistencia en el navegador del Producto 2: mismos datos (usuarios e intercambios de idiomas),
-ahora en un servidor con autenticación JWT.
-
-**Demo desplegada en Render:** `https://node3-tandem.onrender.com/graphql` (usar con Postman, método POST).
-Comprobación rápida: `https://node3-tandem.onrender.com/healthy`. La primera petición puede tardar unos 50 s si el servicio está dormido.
+ahora en un servidor con sesión (`express-session`, cookie `tandem.sid`).
 
 ## Requisitos
 
@@ -71,18 +68,19 @@ backend/src/
   index.js                  Express + helmet + CORS + Apollo en /graphql
   config.js                 Lee .env y falla si falta algo obligatorio
   seed.js                   Script de datos de ejemplo
+  auth/sesion.js            express-session + connect-mongo: crearSesion, iniciarSesion, cerrarSesion
   graphql/
     typeDefs.graphql        Esquema GraphQL
-    contexto.js             Lee el JWT de la cabecera Authorization y pone el usuario en el contexto
+    contexto.js             Lee usuarioId de la sesión, carga el usuario de Mongo y lo pone en el contexto
     resolvers/              usuarios.js e intercambios.js (validación y reglas de negocio)
   repositories/             Acceso a MongoDB: usuarios.js e intercambios.js
-  services/auth.js          bcrypt (hash de contraseñas) y JWT
+  services/auth.js          bcrypt (hash de contraseñas) y tiempo constante en el login
   db/                       conexion.js (cliente Mongo) e inicializar.js (validadores $jsonSchema e índices)
   utils/                    errores.js (errores con código), validacion.js, limiteIntentos.js
   data/demo.js              Datos de ejemplo
 ```
 
-Flujo de una petición: **resolver** (comprueba el token y valida los datos) → **repositorio** (consulta MongoDB) → **base de datos**.
+Flujo de una petición: **resolver** (comprueba la sesión y valida los datos) → **repositorio** (consulta MongoDB) → **base de datos**.
 Los resolvers nunca hablan con MongoDB directamente y los repositorios no conocen GraphQL.
 
 ### Base de datos
@@ -96,11 +94,9 @@ Borrar un usuario borra también sus intercambios (en cascada).
 
 ## API GraphQL
 
-Endpoint: `POST /graphql`. Todas las operaciones exigen token salvo `login`:
+Endpoint: `POST /graphql`. Todas las operaciones exigen sesión salvo `login`. El login responde con la cookie `tandem.sid` (`HttpOnly`); el navegador, Postman y Apollo Sandbox la reenvían solos en las peticiones siguientes.
 
-```
-Authorization: Bearer <token>
-```
+No hay token ni cabecera `Authorization`.
 
 ### Consultas
 
@@ -116,8 +112,8 @@ Authorization: Bearer <token>
 
 | Mutación | Qué hace |
 |---|---|
-| `login(email, password)` | **Pública.** Devuelve `{ token, usuario }` |
-| `logout` | Comprueba la sesión (el JWT es stateless: el cliente borra su token) |
+| `login(email, password)` | **Pública.** Regenera la sesión, guarda `usuarioId` y devuelve el `Usuario` |
+| `logout` | Destruye la sesión y borra la cookie `tandem.sid`. Devuelve `true` |
 | `altaUsuario(input)` | Crea un usuario. Nombre 2-50 caracteres, email válido, contraseña de 4 a 30 sin espacios |
 | `borrarUsuario(email)` | Borra el usuario y sus intercambios |
 | `altaIntercambio(input)` | Crea un intercambio. El email debe ser de un usuario existente |
@@ -128,11 +124,11 @@ Authorization: Bearer <token>
 
 ```graphql
 mutation {
-  login(email: "laura@tandem.com", password: "1234") { token usuario { nombre } }
+  login(email: "laura@tandem.com", password: "1234") { id nombre email }
 }
 ```
 
-Con el token en la cabecera `Authorization`:
+Con la cookie de sesión que ha dejado el login:
 
 ```graphql
 query {
@@ -149,14 +145,14 @@ Los errores llevan un código en `extensions.code`:
 |---|---|
 | `BAD_USER_INPUT` | Datos no válidos, credenciales incorrectas, email duplicado |
 | `NOT_FOUND` | El usuario o el intercambio no existe |
-| `UNAUTHENTICATED` | Falta el token o no es válido (HTTP 401) |
+| `UNAUTHENTICATED` | No hay sesión o ha caducado (HTTP 401) |
 | `TOO_MANY_REQUESTS` | Demasiados logins fallidos para ese email (HTTP 429). Indica `reintentarEnSegundos` |
 | `INTERNAL_SERVER_ERROR` | Error inesperado. En producción solo se envía un mensaje genérico, sin stacktrace |
 
 ### Seguridad
 
 - Contraseñas con **bcrypt**; el hash nunca sale en la API.
-- **JWT** firmado con `JWT_SECRET`, con caducidad.
+- **Sesión en el servidor** (`express-session` + `connect-mongo`, colección `sessions`): cookie `tandem.sid` firmada con `SESSION_SECRET`, `httpOnly`, `sameSite: "lax"` y `secure` en producción. EL login regenera la sesión (evita la fijación de sesión).
 - **helmet** (cabeceras de seguridad, con CSP en producción) y **CORS** solo en desarrollo (en producción el frontend y la API comparten origen).
 - Límite de **intentos de login** por email (5 fallos, 15 minutos) y tiempo de respuesta constante, exista o no el usuario.
 - Los errores internos y el stacktrace no se envían al cliente en producción.
@@ -170,11 +166,11 @@ Con el servidor en marcha y los datos de ejemplo cargados:
 - **Postman:** importa la colección y ejecútala con el *Collection Runner*, en orden.
 - **Línea de comandos:** `npx newman run postman/Tandem-P3-GraphQL.postman_collection.json` (desde la raíz del repositorio).
 
-## Despliegue (Render + MongoDB Atlas)
+## Despliegue (CodeSandbox + MongoDB Atlas)
 
 1. **Atlas:** crea un clúster, un usuario de base de datos y, en *Network Access*, permite el acceso desde cualquier IP (`0.0.0.0/0`), porque Render Free no tiene IP fija. Copia la URI `mongodb+srv://...`.
 2. **Render:** crea un *Web Service* desde el repositorio con *Root Directory* `backend`, *Build Command* `npm install` y *Start Command* `npm start`.
-3. **Variables de entorno en Render:** `MONGODB_URI` (la de Atlas), `MONGODB_DB`, `JWT_SECRET`, `JWT_EXPIRES` y `NODE_ENV=production`. `CORS_ORIGIN` no hace falta: en producción no se aplica CORS porque el frontend lo sirve el mismo Express. Render define `PORT` por su cuenta.
+3. **Variables de entorno en Render:** `MONGODB_URI` (la de Atlas), `MONGODB_DB`, `SESSION_SECRET`, `SESSION_MAX_AGE_MIN` y `NODE_ENV=production`. `CORS_ORIGIN` no hace falta: en producción no se aplica CORS porque el frontend lo sirve el mismo Express. Render define `PORT` por su cuenta.
 4. **Datos de ejemplo:** el servidor ya no los carga al arrancar. Ejecuta `npm run seed` **una vez** en local con `MONGODB_URI` apuntando a Atlas.
 
 ## Flujo de trabajo del equipo
