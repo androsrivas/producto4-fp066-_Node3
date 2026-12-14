@@ -2,8 +2,10 @@
 // Repositorio de usuarios (versión MONGODB). Mantiene las mismas funciones que la versión
 // en memoria, así que los resolvers y el contexto no cambian. Es el único módulo que sabe
 // dónde se guardan los usuarios.
-import { ObjectId } from "mongodb";
+import mongoose from "mongoose";
 import { getDb } from "../db/conexion.js";
+
+const { ObjectId } = mongoose.mongo;
 
 /** Código de error de MongoDB para una clave duplicada (índice único de email). */
 const ERROR_DUPLICADO = 11000;

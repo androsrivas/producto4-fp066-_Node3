@@ -57,8 +57,7 @@ app.use(express.static(rutaFrontend));
 // Esquema GraphQL (ruta relativa a este fichero, no al directorio desde donde se lanza node)
 const typeDefs = readFileSync(new URL("./graphql/typeDefs.graphql", import.meta.url), "utf8");
 
-await conectar();
-console.log("Conectado a MongoDB");
+await conectar(); // el log de conexión lo escribe db/conexion.js
 await inicializar();
 console.log("Colecciones e índices listos");
 

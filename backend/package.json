@@ -27,7 +27,7 @@
     "express-session": "^1.19.0",
     "graphql": "^16.15.0",
     "helmet": "^8.3.0",
-    "mongodb": "^7.9.0"
+    "mongoose": "^9.13.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

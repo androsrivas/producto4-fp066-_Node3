@@ -46,6 +46,9 @@ El servidor no arranca si falta una variable obligatoria. `.env` no se sube al r
 | `MONGODB_URI` | Sí | | URI de MongoDB. Local: `mongodb://localhost:27017`. Atlas: la `mongodb+srv://...` |
 | `SESSION_SECRET` | Sí | | Secreto que firma la cookie de sesión. Largo y privado. Generar con `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `MONGODB_DB` | No | `tandem` | Nombre de la base de datos |
+| `MONGODB_MAX_POOL` | No | `10` | Conexiones máximas del pool de Mongoose |
+| `MONGODB_TIMEOUT_MS` | No | `5000` | Milisegundos que espera Mongoose a encontrar el servidor antes de dar un intento por fallido |
+| `MONGODB_REINTENTOS` | No | `5` | Intentos de la primera conexión, con espera de 1 s, 2 s, 4 s... Si se agotan, el servidor no arranca |
 | `PORT` | No | `4000` | Puerto de Express |
 | `SESSION_MAX_AGE_MIN` | No | `120` | Minutos que dura la sesión |
 | `NODE_ENV` | No | | `production` oculta los detalles de los errores internos y desactiva la landing page de Apollo |

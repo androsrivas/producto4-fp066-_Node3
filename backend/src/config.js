@@ -19,6 +19,10 @@ export const config = {
     port: Number(process.env.PORT) || 4000,
     mongoUri: required("MONGODB_URI"),
     mongoDb: process.env.MONGODB_DB || "tandem",
+    // Pool de conexiones de Mongoose, tiempo máximo para encontrar el servidor y reintentos de la primera conexión
+    mongoMaxPool: Number(process.env.MONGODB_MAX_POOL) || 10,
+    mongoTimeoutMs: Number(process.env.MONGODB_TIMEOUT_MS) || 5000,
+    mongoReintentos: Number(process.env.MONGODB_REINTENTOS) || 5,
     // Secreto con el que express-session firma la cookie de sesión
     sessionSecret: required("SESSION_SECRET"),
     // Duración de la sesión (cookie y documento en Mongo)
