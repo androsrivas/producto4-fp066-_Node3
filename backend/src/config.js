@@ -23,8 +23,10 @@ export const config = {
     mongoMaxPool: Number(process.env.MONGODB_MAX_POOL) || 10,
     mongoTimeoutMs: Number(process.env.MONGODB_TIMEOUT_MS) || 5000,
     mongoReintentos: Number(process.env.MONGODB_REINTENTOS) || 5,
-    jwtSecret: required("JWT_SECRET"),
-    jwtExpires: process.env.JWT_EXPIRES || "2h",
+    // Secreto con el que express-session firma la cookie de sesión
+    sessionSecret: required("SESSION_SECRET"),
+    // Duración de la sesión (cookie y documento en Mongo)
+    sessionMaxAgeMs: (Number(process.env.SESSION_MAX_AGE_MIN) || 120) * 60 * 1000,
     // En producción (NODE_ENV=production) los errores no revelan detalles internos
     produccion: process.env.NODE_ENV === "production",
     // Orígenes permitidos por CORS, separados por comas. Vacío = cualquier origen (solo desarrollo).

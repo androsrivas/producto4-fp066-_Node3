@@ -1,4 +1,4 @@
-// src/db/conexion.js
+﻿// src/db/conexion.js
 // Conexión única a MongoDB con Mongoose: pool configurado, reintentos con espera creciente y logs de eventos
 import mongoose from "mongoose";
 import { config } from "../config.js";
@@ -69,6 +69,16 @@ export async function conectar() {
 export function getDb() {
     if (mongoose.connection.readyState !== 1) throw new Error("MongoDB no está conectado: llama antes a conectar().");
     return mongoose.connection.db;
+}
+
+/**
+ * Devuelve el cliente nativo de MongoDB que usa Mongoose (lo necesita el store de sesiones de connect-mongo).
+ * @returns {import("mongodb").MongoClient}
+ * @throws {Error} Si todavía no se ha llamado a conectar().
+ */
+export function getCliente() {
+    if (mongoose.connection.readyState !== 1) throw new Error("MongoDB no está conectado: llama antes a conectar().");
+    return mongoose.connection.getClient();
 }
 
 /**
