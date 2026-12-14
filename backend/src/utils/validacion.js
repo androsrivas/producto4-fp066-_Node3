@@ -5,6 +5,12 @@
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /**
+ * Nombre de persona: letras (con tildes), espacios, punto, apóstrofo y guion; debe empezar por letra.
+ * Mismas reglas que el Producto 2 (frontend/js/int_4_usuarios.js).
+ */
+export const NOMBRE_RE = /^\p{L}[\p{L} .'-]*$/u;
+
+/**
  * @param {string} texto
  * @returns {boolean} true si tiene formato de email.
  */

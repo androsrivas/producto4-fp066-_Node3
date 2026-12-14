@@ -23,8 +23,14 @@ export const config = {
     // Certificado y clave para HTTPS. Si los ficheros no existen, el servidor arranca en HTTP.
     httpsClave: process.env.HTTPS_KEY || fileURLToPath(new URL("../certs/key.pem", import.meta.url)),
     httpsCert: process.env.HTTPS_CERT || fileURLToPath(new URL("../certs/cert.pem", import.meta.url)),
-    jwtSecret: required("JWT_SECRET"),
-    jwtExpires: process.env.JWT_EXPIRES || "2h",
+    // Pool de conexiones de Mongoose, tiempo máximo para encontrar el servidor y reintentos de la primera conexión
+    mongoMaxPool: Number(process.env.MONGODB_MAX_POOL) || 10,
+    mongoTimeoutMs: Number(process.env.MONGODB_TIMEOUT_MS) || 5000,
+    mongoReintentos: Number(process.env.MONGODB_REINTENTOS) || 5,
+    // Secreto con el que express-session firma la cookie de sesión
+    sessionSecret: required("SESSION_SECRET"),
+    // Duración de la sesión (cookie y documento en Mongo)
+    sessionMaxAgeMs: (Number(process.env.SESSION_MAX_AGE_MIN) || 120) * 60 * 1000,
     // En producción (NODE_ENV=production) los errores no revelan detalles internos
     produccion: process.env.NODE_ENV === "production",
     // Orígenes permitidos por CORS, separados por comas. Vacío = cualquier origen (solo desarrollo).
