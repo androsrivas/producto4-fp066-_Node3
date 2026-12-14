@@ -24,16 +24,17 @@ Instrucciones completas en [`backend/README.md`](backend/README.md). Resumen, de
 docker compose up -d          # MongoDB en localhost:27017
 cd backend
 npm install
-cp .env.example .env          # y edita JWT_SECRET
+cp .env.example .env          # y edita SESSION_SECRET
 npm run seed                  # datos de ejemplo
 npm run dev                   # http://localhost:4000/graphql
 ```
 
 ### Frontend
-Los módulos ES no funcionan abriendo el HTML con doble clic. Abre la carpeta en VS Code y usa **Live Server**
-(o Live Preview) sobre `frontend/pages/index.html`.
+Express sirve también el frontend (una sola aplicación, mismo origen que `/graphql`): con el servidor en marcha basta abrir
+`http://localhost:4000/`, que redirige a `/pages/index.html`. Ya no hace falta Live Server.
 
-> Cuando esté hecho el issue #2, Express servirá también el frontend: bastará con `npm start` y abrir `http://localhost:4000/`.
+En producción (`NODE_ENV=production`) helmet aplica una CSP que solo permite cargar Bootstrap y jQuery desde sus CDN y la fuente Poppins,
+y CORS queda desactivado porque el navegador y la API comparten origen.
 
 ## Plan del Producto 4
 
@@ -100,7 +101,7 @@ el `email` del intercambio o del usuario coincide con el de la sesión).
 
 - `express-session` + `connect-mongo`: la sesión se guarda en la colección `sessions` y sobrevive a un reinicio del servidor.
 - Cookie `httpOnly`, `secure` en HTTPS y `sameSite: "lax"`. El frontend **no guarda nada**: ni token ni usuario.
-- `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId` y `rol`. `logout` la destruye y borra la cookie.
+- `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId`; el rol se lee de Mongo en cada petición (así un `cambiarRol` se aplica al momento). `logout` la destruye y borra la cookie.
 - Desaparece el JWT: `jsonwebtoken`, `JWT_SECRET` y la cabecera `Authorization`. Se añade `SESSION_SECRET` (obligatoria).
 
 ### Cambios en el esquema GraphQL

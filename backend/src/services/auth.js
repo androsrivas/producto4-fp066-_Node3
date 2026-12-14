@@ -1,8 +1,6 @@
 // src/services/auth.js
 // Tokens de sesión (JWT) y hash de relleno del login. El hash de las contraseñas lo calcula el modelo Usuario.
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { config } from "../config.js";
 import { RONDAS_BCRYPT } from "../models/Usuario.js";
 
 // Hash de relleno: permite ejecutar bcrypt aunque el usuario no exista y así tardar lo mismo
@@ -10,27 +8,20 @@ import { RONDAS_BCRYPT } from "../models/Usuario.js";
 export const HASH_FALSO = bcrypt.hashSync("relleno-tiempo-constante", RONDAS_BCRYPT);
 
 /**
- * Firma un JWT con el id del usuario en `sub`.
- * @param {{ id: string, email: string }} usuario
- * @returns {string} Token.
+ * Genera el hash de una contraseña
+ * @param {string} password - Contraseña en claro.
+ * @returns {Promise<string>} Hash bcrypt.
  */
-export function firmarToken(usuario) {
-    return jwt.sign(
-        { sub: usuario.id, email: usuario.email }, // payload, lo que viaja dentro del token
-        config.jwtSecret, // clave con la que se firma
-        { expiresIn: config.jwtExpires }, // caducidad ("2h")
-    );
+export function hashPassword(password) {
+    return bcrypt.hash(password, RONDAS_BCRYPT);
 }
 
 /**
- * Verifica un JWT.
- * @param {string} token
- * @returns {object|null} El contenido del token, o null si es inválido o ha caducado.
+ * Comprueba una contraseña contra su hash.
+ * @param {string} password - Contraseña en claro.
+ * @param {string} hash - Hash guardado.
+ * @returns {Promise<boolean>} true si coinciden.
  */
-export function verificarToken(token) {
-    try {
-        return jwt.verify(token, config.jwtSecret);
-    } catch {
-        return null;
-    }
+export function comprobarPassword(password, hash) {
+    return bcrypt.compare(password, hash);
 }
