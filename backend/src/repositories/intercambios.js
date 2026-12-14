@@ -1,20 +1,10 @@
 // src/repositories/intercambios.js
-// Repositorio de intercambios y de la selección del Dashboard (versión MONGODB). Mantiene las
-// mismas funciones que la versión en memoria, así que los resolvers no cambian. Es el único
-// módulo que sabe dónde se guardan los intercambios.
-import mongoose from "mongoose";
-import { getDb } from "../db/conexion.js";
-
-const { ObjectId } = mongoose.mongo;
-
-/**
- * Colección de intercambios.
- * @returns {import("mongodb").Collection}
- */
-const coleccion = () => getDb().collection("intercambios");
-
-/** Un ObjectId se escribe como 24 caracteres hexadecimales. */
-const ID_VALIDO = /^[0-9a-f]{24}$/i;
+// Repositorio de intercambios y de la selección del Dashboard (versión MONGOOSE). Mantiene las mismas
+// funciones que las versiones anteriores, así que los resolvers no cambian. Es el único módulo que sabe
+// dónde se guardan los intercambios. Las lecturas usan lean() (.plano()) o aggregate.
+import { Intercambio } from "../models/Intercambio.js";
+import { Usuario } from "../models/Usuario.js";
+import { aPlano, esIdValido } from "../plugins/salidaLimpia.js";
 
 /** Orden de los listados: por fecha (hay un índice) y, a igualdad de fecha, por orden de creación. */
 const ORDEN = { fecha: 1, _id: 1 };
@@ -27,7 +17,7 @@ const ORDEN = { fecha: 1, _id: 1 };
 const CON_AUTOR = [
     {
         $lookup: {
-            from: "usuarios",
+            from: Usuario.collection.name,
             localField: "email",
             foreignField: "email",
             pipeline: [{ $project: { passwordHash: 0 } }],
@@ -46,28 +36,16 @@ const CON_AUTOR = [
 const normalizar = (email) => email.trim().toLowerCase();
 
 /**
- * Convierte un documento de Mongo ({ _id: ObjectId }) en el objeto de la app ({ id: string }).
+ * Convierte un documento de aggregate ({ _id, autor: { _id, ... } }) en el objeto de la app ({ id, autor: { id, ... } }).
  * @param {object|null} doc
  * @returns {object|null}
  */
 function aIntercambio(doc) {
     if (!doc) return null;
-    const { _id, autor, ...resto } = doc;
-    const intercambio = { id: _id.toString(), ...resto };
-    if (autor) {
-        const { _id: idAutor, ...datosAutor } = autor;
-        intercambio.autor = { id: idAutor.toString(), ...datosAutor };
-    }
+    const { autor, ...resto } = doc;
+    const intercambio = aPlano(resto);
+    if (autor) intercambio.autor = { ...aPlano(autor), rol: autor.rol ?? "usuario" };
     return intercambio;
-}
-
-/**
- * Convierte un id de texto en ObjectId.
- * @param {string} id
- * @returns {ObjectId|null} null si el id no tiene un formato válido (así nunca lanza una excepción).
- */
-function aObjectId(id) {
-    return typeof id === "string" && ID_VALIDO.test(id) ? new ObjectId(id) : null;
 }
 
 /**
@@ -80,9 +58,7 @@ export async function listar(filtro = {}) {
     if (filtro.tipo) consulta.tipo = filtro.tipo;
     if (filtro.email) consulta.email = normalizar(filtro.email);
 
-    const docs = await coleccion()
-        .aggregate([{ $match: consulta }, { $sort: ORDEN }, ...CON_AUTOR])
-        .toArray();
+    const docs = await Intercambio.aggregate([{ $match: consulta }, { $sort: ORDEN }, ...CON_AUTOR]);
     return docs.map(aIntercambio);
 }
 
@@ -92,20 +68,17 @@ export async function listar(filtro = {}) {
  * @returns {Promise<object|null>}
  */
 export async function buscarPorId(id) {
-    const _id = aObjectId(id);
-    if (!_id) return null;
-    return aIntercambio(await coleccion().findOne({ _id }));
+    return Intercambio.buscarPorIdSeguro(id).plano();
 }
 
 /**
- * Crea un intercambio (ya validado por la capa superior). Empieza sin seleccionar.
+ * Crea un intercambio (ya validado por la capa superior; Mongoose lo valida de nuevo). Empieza sin seleccionar.
  * @param {{ titulo:string, email:string, fecha:string, descripcion:string, tipo:string }} datos
  * @returns {Promise<object>} El intercambio creado con su id.
  */
 export async function crear({ titulo, email, fecha, descripcion, tipo }) {
-    const doc = { titulo, email: normalizar(email), fecha, descripcion, tipo, seleccionado: false };
-    const { insertedId } = await coleccion().insertOne(doc);
-    return aIntercambio({ _id: insertedId, ...doc });
+    const intercambio = await Intercambio.create({ titulo, email, fecha, descripcion, tipo });
+    return intercambio.toJSON();
 }
 
 /**
@@ -115,10 +88,9 @@ export async function crear({ titulo, email, fecha, descripcion, tipo }) {
  * @returns {Promise<boolean>} true si existía y se ha borrado.
  */
 export async function borrar(id) {
-    const _id = aObjectId(id);
-    if (!_id) return false;
+    if (!esIdValido(id)) return false;
 
-    const { deletedCount } = await coleccion().deleteOne({ _id });
+    const { deletedCount } = await Intercambio.deleteOne({ _id: id });
     return deletedCount === 1;
 }
 
@@ -128,7 +100,7 @@ export async function borrar(id) {
  * @returns {Promise<number>} Cuántos se han borrado.
  */
 export async function borrarPorEmail(email) {
-    const { deletedCount } = await coleccion().deleteMany({ email: normalizar(email) });
+    const { deletedCount } = await Intercambio.deleteMany({ email: normalizar(email) });
     return deletedCount;
 }
 
@@ -141,15 +113,9 @@ export async function borrarPorEmail(email) {
  * @returns {Promise<object|null>} El intercambio actualizado o null si no existe.
  */
 async function marcar(id, valor) {
-    const _id = aObjectId(id);
-    if (!_id) return null;
+    if (!esIdValido(id)) return null;
 
-    const doc = await coleccion().findOneAndUpdate(
-        { _id },
-        { $set: { seleccionado: valor } },
-        { returnDocument: "after" },
-    );
-    return aIntercambio(doc);
+    return Intercambio.findOneAndUpdate({ _id: id }, { seleccionado: valor }, { returnDocument: "after" }).plano();
 }
 
 /**
@@ -177,9 +143,7 @@ export async function deseleccionar(id) {
  * @returns {Promise<Array<object>>}
  */
 export async function listarSeleccionados() {
-    const docs = await coleccion()
-        .aggregate([{ $match: { seleccionado: true } }, { $sort: ORDEN }, ...CON_AUTOR])
-        .toArray();
+    const docs = await Intercambio.aggregate([{ $match: { seleccionado: true } }, { $sort: ORDEN }, ...CON_AUTOR]);
     return docs.map(aIntercambio);
 }
 
@@ -190,23 +154,18 @@ export async function listarSeleccionados() {
  * @returns {Promise<{ porTipo: Array<{tipo:string,total:number}>, porMes: Array<{mes:string,total:number}> }>}
  */
 export async function estadisticas() {
-    const [resultado] = await coleccion()
-        .aggregate([
-            {
-                $facet: {
-                    porTipo: [
-                        { $group: { _id: "$tipo", total: { $sum: 1 } } },
-                        { $sort: { _id: 1 } },
-                    ],
-                    // fecha es AAAA-MM-DD: los 7 primeros caracteres son AAAA-MM
-                    porMes: [
-                        { $group: { _id: { $substrCP: ["$fecha", 0, 7] }, total: { $sum: 1 } } },
-                        { $sort: { _id: 1 } },
-                    ],
-                },
+    const [resultado] = await Intercambio.aggregate([
+        {
+            $facet: {
+                porTipo: [{ $group: { _id: "$tipo", total: { $sum: 1 } } }, { $sort: { _id: 1 } }],
+                // fecha es AAAA-MM-DD: los 7 primeros caracteres son AAAA-MM
+                porMes: [
+                    { $group: { _id: { $substrCP: ["$fecha", 0, 7] }, total: { $sum: 1 } } },
+                    { $sort: { _id: 1 } },
+                ],
             },
-        ])
-        .toArray();
+        },
+    ]);
 
     return {
         porTipo: resultado.porTipo.map(({ _id, total }) => ({ tipo: _id, total })),

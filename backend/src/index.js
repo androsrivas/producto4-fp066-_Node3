@@ -11,7 +11,7 @@ import { ApolloServerPluginLandingPageDisabled } from "@apollo/server/plugin/dis
 import { expressMiddleware } from "@as-integrations/express5";
 import { crearContexto } from "./graphql/contexto.js";
 import { conectar, cerrar } from "./db/conexion.js";
-import { inicializar } from "./db/inicializar.js";
+import { prepararModelos } from "./models/index.js";
 import { resolvers } from "./graphql/resolvers/index.js";
 import { crearFormatearError } from "./utils/errores.js";
 import { crearSesion } from "./auth/sesion.js";
@@ -58,8 +58,8 @@ app.use(express.static(rutaFrontend));
 const typeDefs = readFileSync(new URL("./graphql/typeDefs.graphql", import.meta.url), "utf8");
 
 await conectar(); // el log de conexión lo escribe db/conexion.js
-await inicializar();
-console.log("Colecciones e índices listos");
+await prepararModelos();
+console.log("Modelos e índices listos");
 
 // Sesión en el servidor (después de conectar: el store usa el cliente de Mongo).
 // Se registra antes de /graphql para que los resolvers tengan req.session. Socket.io (#21) reutilizará `sesion`.

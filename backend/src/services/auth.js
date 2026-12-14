@@ -1,8 +1,7 @@
 // src/services/auth.js
-// Hash de contraseñas (bcrypt). La sesión se gestiona en auth/sesion.js.
+// Tokens de sesión (JWT) y hash de relleno del login. El hash de las contraseñas lo calcula el modelo Usuario.
 import bcrypt from "bcryptjs";
-
-const RONDAS_BCRYPT = 10;
+import { RONDAS_BCRYPT } from "../models/Usuario.js";
 
 // Hash de relleno: permite ejecutar bcrypt aunque el usuario no exista y así tardar lo mismo
 // (evita descubrir qué emails están registrados midiendo el tiempo de respuesta del login).
