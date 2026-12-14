@@ -2,7 +2,8 @@
 // Resolvers de usuarios y autenticación
 import * as usuariosRepo from "../../repositories/usuarios.js";
 import * as intercambiosRepo from "../../repositories/intercambios.js";
-import { comprobarPassword, firmarToken, hashPassword, HASH_FALSO } from "../../services/auth.js";
+import { comprobarPassword, hashPassword, HASH_FALSO } from "../../services/auth.js";
+import { iniciarSesion, cerrarSesion } from "../../auth/sesion.js";
 import { errorValidacion, errorNoEncontrado, errorDemasiadosIntentos, requerirAuth } from "../../utils/errores.js";
 import { crearLimitador } from "../../utils/limiteIntentos.js";
 import { config } from "../../config.js";
@@ -65,15 +66,16 @@ export const resolversUsuarios = {
     },
     Mutation: {
         /**
-         * Inicia sesión. Es la única operación pública (no exige token).
+         * Inicia sesión. Es la única operación pública (no exige sesión).
          * Tras `config.loginMaxIntentos` fallos para un mismo email se bloquea durante `config.loginVentanaMs`.
          * @param {object} _ - Objeto padre (no se usa).
          * @param {{ email: string, password: string }} args - Credenciales.
-         * @returns {Promise<{ token: string, usuario: object }>} JWT y usuario sin passwordHash.
+         * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (req para iniciar la sesión).
+         * @returns {Promise<object>} Usuario sin passwordHash (la sesión viaja en la cookie).
          * @throws {GraphQLError} BAD_USER_INPUT si el email o la contraseña no son correctos.
          * @throws {GraphQLError} TOO_MANY_REQUESTS (HTTP 429) si el email está bloqueado por demasiados fallos.
          */
-        login: async (_, { email, password }) => {
+        login: async (_, { email, password }, contexto) => {
             const clave = email.trim().toLowerCase();
             const espera = limiteLogin.segundosRestantes(clave);
             if (espera > 0) throw errorDemasiadosIntentos(espera);
@@ -87,21 +89,22 @@ export const resolversUsuarios = {
             }
             limiteLogin.reiniciar(clave);
 
-            const token = firmarToken(usuario);
+            await iniciarSesion(contexto.req, usuario);
             const { passwordHash, ...usuarioSinHash } = usuario;
-            return { token, usuario: usuarioSinHash };
+            return usuarioSinHash;
         },
 
         /**
-         * Cierra la sesión. El JWT es stateless: no hay nada que invalidar en el servidor, el cliente borra su token.
+         * Cierra la sesión: la borra de Mongo y elimina la cookie del navegador.
          * @param {object} _ - Objeto padre (no se usa).
          * @param {object} __ - Argumentos (esta operación no tiene).
-         * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
-         * @returns {boolean} Siempre true si había sesión.
+         * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario, req y res).
+         * @returns {Promise<boolean>} Siempre true si había sesión.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
          */
-        logout: (_, __, contexto) => {
+        logout: async (_, __, contexto) => {
             requerirAuth(contexto);
+            await cerrarSesion(contexto.req, contexto.res);
             return true;
         },
 

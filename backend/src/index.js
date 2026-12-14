@@ -14,8 +14,11 @@ import { conectar, cerrar } from "./db/conexion.js";
 import { inicializar } from "./db/inicializar.js";
 import { resolvers } from "./graphql/resolvers/index.js";
 import { crearFormatearError } from "./utils/errores.js";
+import { crearSesion } from "./auth/sesion.js";
 
 const app = express();
+// Detrás del proxy HTTPS (CodeSandbox) Express ve HTTP: sin esto, la cookie `secure` no se enviaría.
+if (config.produccion) app.set("trust proxy", 1);
 
 // Carpeta del frontend (ruta relativa a este fichero, no al directorio desde donde se lanza node)
 const rutaFrontend = fileURLToPath(new URL("../../frontend", import.meta.url));
@@ -59,6 +62,11 @@ console.log("Conectado a MongoDB");
 await inicializar();
 console.log("Colecciones e índices listos");
 
+// Sesión en el servidor (después de conectar: el store usa el cliente de Mongo).
+// Se registra antes de /graphql para que los resolvers tengan req.session. Socket.io (#21) reutilizará `sesion`.
+const sesion = crearSesion();
+app.use(sesion);
+
 // Los datos de ejemplo se cargan aparte con: npm run seed
 const servidorApollo = new ApolloServer({
     typeDefs,
@@ -87,4 +95,3 @@ async function apagar() {
 
 process.on("SIGINT", apagar); // Ctrl+C
 process.on("SIGTERM", apagar); // parada desde Docker / CodeSandbox
-
