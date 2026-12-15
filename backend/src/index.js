@@ -15,10 +15,11 @@ import { prepararModelos } from "./models/index.js";
 import { resolvers } from "./graphql/resolvers/index.js";
 import { crearFormatearError } from "./utils/errores.js";
 import { crearSesion } from "./auth/sesion.js";
+import { crearServidor } from "./servidor.js";
 
 const app = express();
-// Detrás del proxy HTTPS (CodeSandbox) Express ve HTTP: sin esto, la cookie `secure` no se enviaría.
-if (config.produccion) app.set("trust proxy", 1);
+// Detrás del proxy de CodeSandbox o Render (que ponen el HTTPS) las cookies "secure" y req.protocol dependen de esto
+app.set("trust proxy", 1);
 
 // Carpeta del frontend (ruta relativa a este fichero, no al directorio desde donde se lanza node)
 const rutaFrontend = fileURLToPath(new URL("../../frontend", import.meta.url));
@@ -81,8 +82,11 @@ await servidorApollo.start();
 
 app.use("/graphql", expressMiddleware(servidorApollo, { context: crearContexto }));
 
-app.listen(config.port, () => {
-    console.log(`Servidor en http://localhost:${config.port}`);
+// http.Server o https.Server: Socket.io (#21) se engancha a este mismo objeto
+export const { server, seguro } = crearServidor(app);
+
+server.listen(config.port, () => {
+    console.log(`Servidor en ${seguro ? "https" : "http"}://localhost:${config.port}`);
 });
 
 /** Cierra MongoDB y termina el proceso (Ctrl+C o parada del servidor) */

@@ -36,6 +36,26 @@ Express sirve también el frontend (una sola aplicación, mismo origen que `/gra
 En producción (`NODE_ENV=production`) helmet aplica una CSP que solo permite cargar Bootstrap y jQuery desde sus CDN y la fuente Poppins,
 y CORS queda desactivado porque el navegador y la API comparten origen.
 
+### HTTPS en local
+
+Si existen `backend/certs/key.pem` y `backend/certs/cert.pem`, el servidor arranca en **HTTPS** (`https://localhost:4000`); si no, en HTTP.
+Los certificados no se suben al repositorio (`backend/certs/` está en `.gitignore`). Para generarlos, desde la raíz:
+
+```bash
+# Opción A: mkcert (el navegador confía en el certificado, sin avisos)
+mkcert -install
+mkdir backend/certs
+mkcert -key-file backend/certs/key.pem -cert-file backend/certs/cert.pem localhost 127.0.0.1 ::1
+
+# Opción B: openssl (certificado autofirmado; el navegador pide aceptar el aviso una vez)
+mkdir backend/certs
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+  -keyout backend/certs/key.pem -out backend/certs/cert.pem
+```
+
+En CodeSandbox y Render no hacen falta: el proxy ya ofrece HTTPS y el servidor detrás va en HTTP (`trust proxy` activado para que las cookies `secure` funcionen).
+
 ## Plan del Producto 4
 
 | Fase | Fechas | Qué se hace |
