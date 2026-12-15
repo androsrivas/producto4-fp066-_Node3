@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { PERMISOS, alcanceDe, puede } from "../src/auth/permisos.js";
-import { requerirPermiso } from "../src/utils/errores.js";
+import { requerirAlcance, requerirPermiso } from "../src/utils/errores.js";
 
 const ana = { email: "ana@example.com", rol: "usuario" };
 const admin = { email: "admin@example.com", rol: "admin" };
@@ -14,7 +14,7 @@ const NO_AUTENTICADO = { extensions: { code: "UNAUTHENTICATED", http: { status: 
 const PROHIBIDO = { extensions: { code: "FORBIDDEN", http: { status: 403 } } };
 
 describe("alcanceDe", () => {
-    it("el admin tiene culaquier acción con alcane any", () => {
+    it("el admin tiene cualquiera acción con alcance any", () => {
         assert.equal(alcanceDe("admin", "usuario:borrar"), "any");
     });
     it("el usuario tiene sus acciones con alcance own", () => {
@@ -38,9 +38,12 @@ describe("puede", () => {
     it("el admin puede actuar sobre recursos de otros", () => {
         assert.equal(puede(admin, "usuario:borrar", deOtro), true);
     });
-    it("sin recurso solo comprueba que el rol tenga la acción", () => {
-        assert.equal(puede(ana, "intercambio:leer"), true);
+    it("con alcance own y sin recurso deniega (falla cerrado)", () => {
+        assert.equal(puede(ana, "intercambio:borrar"), false);
         assert.equal(puede(ana, "usuario:borrar"), false);
+    });
+    it("con alcance any no hace falta recurso", () => {
+        assert.equal(puede(admin, "usuario:borrar"), true);
     });
     it("deniega sin usuario, sin email o con recurso null", () => {
         assert.equal(puede(null, "intercambio:leer"), false);
@@ -50,22 +53,33 @@ describe("puede", () => {
 });
 
 describe("PERMISOS", () => {
-    it("no se peude modificar en ejecución", () => {
+    it("no se puede modificar en ejecución", () => {
         assert.throws(() => PERMISOS.usuario.push("*:any"), TypeError);
     });
 });
 
 describe("requerirPermiso", () => {
-    it("lanza UNAUTHENTICATED si no hay sesión",  () => {
+    it("lanza UNAUTHENTICATED si no hay sesión", () => {
         assert.throws(() => requerirPermiso({ usuario: null }, "intercambio:leer"), NO_AUTENTICADO);
     });
     it("lanza FORBIDDEN si el rol no tiene la acción", () => {
-        assert.throws(() => requerirPermiso({ usuario: ana }, "Intercambio:borrar", deOtro), PROHIBIDO);
+        assert.throws(() => requerirPermiso({ usuario: ana }, "usuario:borrar", deOtro), PROHIBIDO);
     });
     it("lanza FORBIDDEN si el recurso no es suyo", () => {
         assert.throws(() => requerirPermiso({ usuario: ana }, "intercambio:borrar", deOtro), PROHIBIDO);
     });
     it("devuelve el usuario si tiene permiso", () => {
         assert.equal(requerirPermiso({ usuario: ana }, "intercambio:borrar", deAna), ana);
+    });
+});
+
+describe("requerirAlcance", () => {
+    it("devuelve own para el usuario y any para el admin", () => {
+        assert.equal(requerirAlcance({ usuario: ana }, "intercambio:leer").alcance, "own");
+        assert.equal(requerirAlcance({ usuario: admin }, "intercambio:leer").alcance, "any");
+    });
+    it("lanza UNAUTHENTICATED sin sesión y FORBIDDEN si el rol no tiene la acción", () => {
+        assert.throws(() => requerirAlcance({ usuario: null }, "intercambio:leer"), NO_AUTENTICADO);
+        assert.throws(() => requerirAlcance({ usuario: ana }, "usuario:borrar"), PROHIBIDO);
     });
 });

@@ -92,7 +92,7 @@ el `email` del intercambio o del usuario coincide con el de la sesión).
 | `usuario` | `intercambio:crear:own`, `intercambio:leer:own`, `intercambio:borrar:own`, `intercambio:seleccionar:own`, `usuario:leer:own` |
 
 - La matriz vive solo en `backend/src/auth/permisos.js`. Los resolvers llaman a `requerirPermiso(contexto, accion, recurso?)`, que lanza `UNAUTHENTICATED` o `FORBIDDEN`. La acción se pide **sin alcance** (`"intercambio:borrar"`): la matriz decide si es `any` u `own`.
-  Sin `recurso` solo se comprueba que el rol tenga la acción; en los listados, el resolver usa `alcanceDe(rol, accion)` y, si es `own`, filtra por el email de la sesión.
+  Con alcance `own` el `recurso` es obligatorio: sin él se deniega (falla cerrado). En los listados, el resolver usa `requerirAlcance(contexto, accion)` y, si devuelve `own`, filtra por el email de la sesión.
 - La seguridad está en el **servidor**. La UI solo oculta lo que el usuario no puede hacer.
 - Un usuario normal solo ve sus intercambios aunque envíe otro email en el filtro. Gestionar usuarios es solo del admin.
 - Un admin no se puede borrar a sí mismo ni quitarse el rol si es el último admin.

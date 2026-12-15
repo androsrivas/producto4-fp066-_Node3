@@ -39,9 +39,9 @@ export function alcanceDe(rol, accion) {
 }
 
 /**
- * Comprueba si un usuario puede hacer una acción, opcionalmente sobre un recurso concreto.
- * Con alcance `own` y recurso, el recurso tiene que ser suyo (`recurso.email === usuario.email`).
- * Sin recurso, solo comprueba que el rol tenga la acción: entonces el resolver debe limitar la consulta a lo propio con `alcanceDe` (p. ej. forzar el email del filtro en los listados).
+ * Comprueba si un usuario puede hacer una acción sobre un recurso concreto.
+ * Con alcance `own` el recurso es obligatorio y tiene que ser el suyo (`recurso.email === usuario.email`):
+ * sin recurso deniega (falla cerrado). Para los listados, usa `requerirAlcance` y filtra por el email de la sesión.
  * @param {{ email: string, rol?: string }|null|undefined} usuario - Usuario de la sesión.
  * @param {string} accion - `recurso:acción`, sin alcance (p. ej. "intercambio:borrar").
  * @param {{ email?: string }|null} [recurso] - Intercambio o usuario sobre el que se actúa.
@@ -52,6 +52,5 @@ export function puede(usuario, accion, recurso) {
     const alcance = alcanceDe(usuario.rol, accion);
     if (alcance === "any") return true;
     if (alcance !== "own") return false;
-    if (recurso === undefined) return true;
     return Boolean(usuario.email) && recurso?.email === usuario.email;
 }

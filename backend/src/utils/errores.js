@@ -1,7 +1,7 @@
 // src/utils/errores.js
 // Errores GraphQL con un código en extensions.code para que el cliente pueda distinguirlos.
 import { GraphQLError } from "graphql";
-import { puede } from "../auth/permisos.js";
+import { alcanceDe, puede } from "../auth/permisos.js";
 
 /**
  * Error de datos de entrada no válidos.
@@ -68,6 +68,21 @@ export function requerirPermiso(contexto, accion, recurso) {
     const usuario = requerirAuth(contexto);
     if (!puede(usuario, accion, recurso)) throw errorProhibido();
     return usuario;
+}
+
+/**
+ * Para los listados: comprueba que hay sesión y que el rol tiene la acción, y devuelve con qué alcance.
+ * Con alcance `own`, el resolver tiene que limitar la consulta al email de la sesión.
+ * @param {{ usuario: object|null }} contexto - Contexto de Apollo (ver graphql/contexto.js).
+ * @param {string} accion - `recurso:acción`, sin alcance (p. ej. "intercambio:leer").
+ * @returns {{ usuario: object, alcance: "any"|"own" }} El usuario autenticado y su alcance.
+ * @throws {GraphQLError} UNAUTHENTICATED si no hay usuario; FORBIDDEN si el rol no tiene la acción.
+ */
+export function requerirAlcance(contexto, accion) {
+    const usuario = requerirAuth(contexto);
+    const alcance = alcanceDe(usuario.rol, accion);
+    if (!alcance) throw errorProhibido();
+    return { usuario, alcance };
 }
 
 /**
