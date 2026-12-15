@@ -1,4 +1,4 @@
-# Esquema GraphQL de Node3 (Producto 3)
+# Esquema GraphQL de Node3 (Producto 4)
 
 "Tipo de intercambio (en el P2: 'Ofrezco idioma' / 'Busco idioma')"
 enum TipoIntercambio {
@@ -6,11 +6,18 @@ enum TipoIntercambio {
     BUSCO_IDIOMA
 }
 
-"Usuario administrador. Nunca expone la contraseña"
+"Rol del usuario. En Mongo se guarda como 'admin' / 'usuario'"
+enum Rol {
+    ADMIN
+    USUARIO
+}
+
+"Usuario de la aplicación (admin o usuario normal). Nunca expone la contraseña"
 type Usuario {
     id: ID!
     nombre: String!
     email: String!
+    rol: Rol!
 }
 
 type Intercambio {
@@ -46,6 +53,8 @@ input UsuarioInput {
     nombre: String!
     email: String!
     password: String!
+    "Opcional. Solo un admin puede indicarlo; si lo envía un usuario normal, FORBIDDEN"
+    rol: Rol
 }
 
 input IntercambioInput {
@@ -79,6 +88,9 @@ type Mutation {
 
     altaUsuario(input: UsuarioInput!): Usuario!
     borrarUsuario(email: String!): Boolean!
+
+    "Solo admin. No se puede quitar el rol al último admin"
+    cambiarRol(email: String!, rol: Rol!): Usuario!
 
     altaIntercambio(input: IntercambioInput!): Intercambio!
     borrarIntercambio(id: ID!): Boolean!
