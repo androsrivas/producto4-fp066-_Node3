@@ -24,7 +24,7 @@ Instrucciones completas en [`backend/README.md`](backend/README.md). Resumen, de
 docker compose up -d          # MongoDB en localhost:27017
 cd backend
 npm install
-cp .env.example .env          # y edita JWT_SECRET
+cp .env.example .env          # y edita SESSION_SECRET
 npm run seed                  # datos de ejemplo
 npm run dev                   # http://localhost:4000/graphql
 ```
@@ -35,6 +35,26 @@ Express sirve también el frontend (una sola aplicación, mismo origen que `/gra
 
 En producción (`NODE_ENV=production`) helmet aplica una CSP que solo permite cargar Bootstrap y jQuery desde sus CDN y la fuente Poppins,
 y CORS queda desactivado porque el navegador y la API comparten origen.
+
+### HTTPS en local
+
+Si existen `backend/certs/key.pem` y `backend/certs/cert.pem`, el servidor arranca en **HTTPS** (`https://localhost:4000`); si no, en HTTP.
+Los certificados no se suben al repositorio (`backend/certs/` está en `.gitignore`). Para generarlos, desde la raíz:
+
+```bash
+# Opción A: mkcert (el navegador confía en el certificado, sin avisos)
+mkcert -install
+mkdir backend/certs
+mkcert -key-file backend/certs/key.pem -cert-file backend/certs/cert.pem localhost 127.0.0.1 ::1
+
+# Opción B: openssl (certificado autofirmado; el navegador pide aceptar el aviso una vez)
+mkdir backend/certs
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+  -keyout backend/certs/key.pem -out backend/certs/cert.pem
+```
+
+En CodeSandbox y Render no hacen falta: el proxy ya ofrece HTTPS y el servidor detrás va en HTTP (`trust proxy` activado para que las cookies `secure` funcionen).
 
 ## Plan del Producto 4
 
@@ -101,7 +121,7 @@ el `email` del intercambio o del usuario coincide con el de la sesión).
 
 - `express-session` + `connect-mongo`: la sesión se guarda en la colección `sessions` y sobrevive a un reinicio del servidor.
 - Cookie `httpOnly`, `secure` en HTTPS y `sameSite: "lax"`. El frontend **no guarda nada**: ni token ni usuario.
-- `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId` y `rol`. `logout` la destruye y borra la cookie.
+- `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId`; el rol se lee de Mongo en cada petición (así un `cambiarRol` se aplica al momento). `logout` la destruye y borra la cookie.
 - Desaparece el JWT: `jsonwebtoken`, `JWT_SECRET` y la cabecera `Authorization`. Se añade `SESSION_SECRET` (obligatoria).
 
 ### Cambios en el esquema GraphQL
@@ -161,8 +181,15 @@ Al conectarse, cada cliente entra en la room `user:<id>` y, si es admin, tambié
 
 ### Credenciales de demo
 
-Pendientes del seed con Mongoose (#9): habrá al menos un usuario `admin` y uno `usuario`.
-Mientras tanto, valen las del P3 (p. ej. `laura@tandem.com` / `1234`).
+`npm run seed` (desde `backend/`) vacía las colecciones `usuarios` e `intercambios` y carga estos datos; se puede repetir y siempre deja lo mismo.
+
+| Rol | Nombre | Email | Contraseña | Intercambios |
+|---|---|---|---|---|
+| `admin` | Laura Puig | `laura@tandem.com` | `1234` | 2 |
+| `usuario` | John Smith | `john@tandem.com` | `abcd` | 1 |
+| `usuario` | Aya Tanaka | `aya@tandem.com` | `5678` | 1 |
+
+Las contraseñas se guardan con hash bcrypt, nunca en claro.
 
 ## Frontend: organización y componentes
 
