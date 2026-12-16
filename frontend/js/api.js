@@ -50,10 +50,15 @@ export class ErrorApi extends Error {
 const cache = new Map();
 /** Consultas en curso: clave -> promesa. Dos peticiones idénticas a la vez comparten la misma. */
 const pendientes = new Map();
-/** Sube cada vez que se invalida: una respuesta que salió antes del cambio no se guarda. */
+/** Sube cada vez que se invalida (también en una invalidación parcial): una respuesta que salió antes del cambio no se guarda. */
 let generacion = 0;
 
-/** Recupera la caché de sessionStorage (descartando lo caducado). Si no hay o está corrupta, empieza vacía. */
+/**
+ * Recupera la caché de sessionStorage (descartando lo caducado). Si no hay o está corrupta, empieza vacía.
+ * Cada página HTML recarga el JS, y sin esto no se cumpliría «navegar entre páginas no repite peticiones».
+ * sessionStorage es por pestaña y se borra al cerrarla, y nunca se guardan credenciales.
+ * Límite conocido: un logout en una pestaña no vacía la caché de otra, que puede mostrar datos hasta 30 s (el TTL).
+ */
 function cargarAlmacen() {
   try {
     const guardado = JSON.parse(sessionStorage.getItem(CLAVE_ALMACEN) ?? "[]");
@@ -78,23 +83,30 @@ function guardarAlmacen() {
 cargarAlmacen();
 
 /**
- * Vacía la caché.
- * @param {string} [prefijo] - Si se indica, solo las consultas que contienen ese texto (p. ej. "intercambios").
- *   Sin argumento se vacía todo.
+ * Vacía la caché (y descarta las consultas en curso).
+ *
+ * Sin argumento vacía todo: es lo que deben usar los eventos de Socket.io, porque una consulta como
+ * `seleccionados` o `estadisticas` no contiene la palabra «intercambios» y quedaría desfasada.
+ * Con `texto` solo se borran las consultas que CONTIENEN ese texto (búsqueda por contenido, no por prefijo).
+ *
+ * @param {string} [texto] - Texto que debe contener la consulta para borrarla (p. ej. "usuarios").
  */
-export function invalidar(prefijo) {
+export function invalidar(texto) {
+  // Sube también con una invalidación parcial: una respuesta en curso que no tenía relación tampoco se guarda.
+  // Se pierde algo de aprovechamiento, pero nunca se guarda un dato viejo.
   generacion++;
   for (const mapa of [cache, pendientes]) {
     for (const clave of mapa.keys()) {
-      if (!prefijo || clave.includes(prefijo)) mapa.delete(clave);
+      if (!texto || clave.includes(texto)) mapa.delete(clave);
     }
   }
   guardarAlmacen();
 }
 
 /**
- * @param {string} query
- * @returns {boolean} true si la operación es una mutation (no se cachea e invalida la caché).
+ * Indica si la operación es una mutation (no se cachea e invalida la caché al terminar).
+ * @param {string} query - Texto de la operación GraphQL.
+ * @returns {boolean} true si empieza por `mutation`.
  */
 function esMutation(query) {
   return /^\s*mutation\b/.test(query);
