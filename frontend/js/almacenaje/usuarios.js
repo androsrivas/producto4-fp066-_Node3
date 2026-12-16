@@ -9,9 +9,9 @@ const CAMPOS_USUARIO = "id nombre email rol";
 /** ------------- USUARIOS -------------  */
 
 /**
- * Devuelve todos los usuarios (un usuario normal solo puede ver el suyo; lo decide el servidor).
- * @returns {Promise<Array<{ id:string, nombre:string, email:string, rol:string }>>}
- * @throws {ErrorApi}
+ * Devuelve todos los usuarios (solo admin; un usuario normal recibe FORBIDDEN).
+ * @returns {Promise<Array<{ id:string, nombre:string, email:string, rol:string }>>} La lista de usuarios, sin contraseñas.
+ * @throws {ErrorApi} FORBIDDEN si quien lo pide no es admin, UNAUTHENTICATED si no hay sesión, o un error de red (code "RED").
  */
 export async function obtenerUsuarios() {
   const datos = await graphql(`query { usuarios { ${CAMPOS_USUARIO} } }`);
@@ -48,7 +48,7 @@ export async function altaUsuario(usuario) {
 
 /**
  * Borra un usuario y, en cascada (lo hace el servidor), todos sus intercambios.
- * @param {string} email
+ * @param {string} email - Email del usuario que se borra.
  * @returns {Promise<boolean>} true si se ha borrado.
  * @throws {ErrorApi} NOT_FOUND si no existe, FORBIDDEN si no tienes permiso (p. ej. un admin no puede borrarse a sí mismo).
  */
@@ -64,8 +64,8 @@ export async function borrarUsuario(email) {
 
 /**
  * Inicia sesión. El servidor guarda la sesión y envía la cookie.
- * @param {string} email
- * @param {string} password
+ * @param {string} email - Email del usuario (se recortan los espacios; el servidor no distingue mayúsculas).
+ * @param {string} password - Contraseña en claro; solo viaja al servidor y no se guarda en el navegador.
  * @returns {Promise<{ id:string, nombre:string, email:string, rol:string }>} El usuario que ha entrado.
  * @throws {ErrorApi} BAD_USER_INPUT si las credenciales no son correctas, TOO_MANY_REQUESTS si hay demasiados intentos fallidos.
  */
@@ -97,8 +97,8 @@ export async function obtenerUsuarioActivo() {
 
 /**
  * Cierra la sesión: el servidor la destruye y borra la cookie.
- * @returns {Promise<void>}
- * @throws {ErrorApi}
+ * @returns {Promise<void>} Se resuelve cuando el servidor ha cerrado la sesión.
+ * @throws {ErrorApi} UNAUTHENTICATED si ya no había sesión, o un error de red (code "RED").
  */
 export async function cerrarSesion() {
   await graphql("mutation { logout }");
