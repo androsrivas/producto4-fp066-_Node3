@@ -166,12 +166,12 @@ Los errores llevan un código en `extensions.code`:
 
 ## Pruebas
 
-La colección de Postman está en [`../postman/Tandem-P3-GraphQL.postman_collection.json`](../postman/Tandem-P3-GraphQL.postman_collection.json)
+La colección de Postman está en [`../postman/Tandem-P4.postman_collection.json`](../postman/Tandem-P4.postman_collection.json)
 (40 peticiones, con comprobaciones automáticas de casos correctos y de error).
 Con el servidor en marcha y los datos de ejemplo cargados:
 
-- **Postman:** importa la colección y ejecútala con el *Collection Runner*, en orden.
-- **Línea de comandos:** `npx newman run postman/Tandem-P3-GraphQL.postman_collection.json` (desde la raíz del repositorio).
+- **Postman:** importa la colección y ejecútala con el *Collection Runner*, en orden. EL login guarda la cookie de sesión `tandem.sid` y Postman la envía sola en las peticiones siguientes (no hace falta configurar ninguna autorización).
+- **Línea de comandos:** `npx newman run postman/Tandem-P4.postman_collection.json` (desde la raíz del repositorio).
 
 ## Despliegue (Render + MongoDB Atlas)
 
