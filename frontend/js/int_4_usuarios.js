@@ -148,7 +148,6 @@ alBorrar(tbody, ({ email, nombre }) => {
 
 // INICIO
 document.addEventListener("DOMContentLoaded", async () => {
-  await almacenaje.iniciarDatosDemo(); // usuarios de ejemplo la primera vez
 
   verPasswords.addEventListener("change", () => refrescar());
 

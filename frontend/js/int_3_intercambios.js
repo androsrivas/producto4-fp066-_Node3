@@ -1,5 +1,5 @@
 // int_3_intercambios.js
-// Página de Intercambios: alta, consulta, borrado (IndexedDB vía almacenaje.js) y gráfico canvas nativo.
+// Página de Intercambios: alta, consulta, borrado (servidor vía almacenaje.js) y gráfico canvas nativo.
 import "./componentes/layout.js";
 import * as almacenaje from "./almacenaje.js";
 import { dibujarGrafico } from "./componentes/grafico.js";
@@ -114,7 +114,7 @@ alBorrar(tbody, async ({ id, titulo }) => {
   if (!confirm(`¿Borrar el intercambio «${titulo}»?`)) return false;
 
   try {
-    await almacenaje.borrarIntercambio(Number(id));
+    await almacenaje.borrarIntercambio(id);
     await refrescar();
     mostrarMensaje("Intercambio borrado.");
     return true;
@@ -127,7 +127,6 @@ alBorrar(tbody, async ({ id, titulo }) => {
 
 // INICIO
 document.addEventListener("DOMContentLoaded", async () => {
-  await almacenaje.iniciarDatosDemo();
   precargarEmail();
 
   let temporizador;

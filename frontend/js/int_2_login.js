@@ -20,7 +20,6 @@ function loguearUsuario(email, password) {
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
-  await almacenaje.iniciarDatosDemo(); // usuarios de ejemplo la primera vez
   mostrarUsuarioActivo();
 
   const formulario = document.getElementById("form-login");
