@@ -131,6 +131,7 @@ export const resolversIntercambios = {
          * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
          * @returns {Promise<boolean>} true si existía y se ha borrado; false si no existe o el id no es válido.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si el intercambio no es suyo.
          */
         borrarIntercambio: async (_, { id }, contexto) => {
             requerirAuth(contexto);
@@ -148,9 +149,14 @@ export const resolversIntercambios = {
          * @returns {Promise<object>} Intercambio actualizado.
          * @throws {GraphQLError} NOT_FOUND si el intercambio no existe.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si el intercambio no es suyo.
          */
         seleccionarIntercambio: async (_, { id }, contexto) => {
             requerirAuth(contexto);
+            const existente = await intercambiosRepo.buscarPorId(id);
+            // NOT_FOUND antes del permiso: con recurso null, puede() deniega y daría FORBIDDEN
+            if (!existente) throw errorNoEncontrado("Intercambio");
+            requerirPermiso(contexto, "intercambio:seleccionar", existente);
             const intercambio = await intercambiosRepo.seleccionar(id);
             if (!intercambio) throw errorNoEncontrado("Intercambio");
             return intercambio;
@@ -164,9 +170,13 @@ export const resolversIntercambios = {
          * @returns {Promise<object>} Intercambio actualizado.
          * @throws {GraphQLError} NOT_FOUND si el intercambio no existe.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si el intercambio no es suyo.
          */
         deseleccionarIntercambio: async (_, { id }, contexto) => {
             requerirAuth(contexto);
+            const existente = await intercambiosRepo.buscarPorId(id);
+            if (!existente) throw errorNoEncontrado("Intercambio");
+            requerirPermiso(contexto, "intercambio:seleccionar", existente);
             const intercambio = await intercambiosRepo.deseleccionar(id);
             if (!intercambio) throw errorNoEncontrado("Intercambio");
             return intercambio;
