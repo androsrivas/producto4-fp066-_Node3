@@ -1,7 +1,8 @@
 // js/int_4_usuarios.js
-// Página de Usuarios: alta con validación, consulta y borrado (localStorage vía almacenaje.js).
+// Página de Usuarios: alta con validación, consulta y borrado (servidor vía almacenaje.js).
 import { actualizarBarra } from "./componentes/layout.js";
 import * as almacenaje from "./almacenaje.js";
+import { ErrorApi } from "./api.js";
 import { crearFormulario } from "./componentes/formulario.js";
 import {
   pintarTabla,
@@ -19,7 +20,6 @@ const NOMBRE_RE = /^\p{L}[\p{L} .'-]*$/u;
 // Elementos de la página
 const tbody = document.getElementById("tablaUsuarios");
 const total = document.getElementById("totalUsuarios");
-const verPasswords = document.getElementById("verPasswords");
 const contenedorMensajes = document.getElementById("mensajes");
 
 // MENSAJES
@@ -27,48 +27,43 @@ function mostrarMensaje(texto, tipo = "success") {
   mostrarAviso(contenedorMensajes, texto, tipo, 4000);
 }
 
-// VALIDACIÓN
-function emailRepetido(email) {
-  const correo = email.trim().toLowerCase();
-  return almacenaje.obtenerUsuarios().some(
-    (u) => u.email.toLowerCase() === correo,
-  );
-}
-
+// VALIDACIÓN: el formulario solo comprueba el formato; que el email ya exista lo decide el servidor
+// (altaUsuario devuelve false) y se marca en el campo al enviar.
 // FORMULARIO (componente): reglas de validación de cada campo.
 const formulario = crearFormulario(document.getElementById("formUsuario"), {
   nombre: (v) => longitudEntre(v, 2, 50) && NOMBRE_RE.test(v.trim()),
-  email: (v) => {
-    if (!esEmail(v)) return "Introduce un email válido.";
-    if (emailRepetido(v)) return "Ya existe un usuario con este email.";
-    return true;
-  },
+  email: (v) => esEmail(v) || "Introduce un email válido.",
   password: (v) => v.length >= 4 && v.length <= 30 && !/\s/.test(v),
 });
 
 // ALTA
 formulario.alEnviar(
-  ({ nombre, email, password }) => {
+  async ({ nombre, email, password }) => {
     const usuario = { nombre, email: email.toLowerCase(), password };
     try {
-      // altaUsuario devuelve false si el email ya existe (p. ej. alta desde otra pestaña)
-      if (!almacenaje.altaUsuario(usuario)) {
+      // altaUsuario devuelve false si el email ya existe
+      if (!(await almacenaje.altaUsuario(usuario))) {
         formulario.invalidar("email", "Ya existe un usuario con este email.");
         mostrarMensaje("Ese email ya está registrado.", "warning");
         return;
       }
 
       formulario.limpiar();
-      refrescar(usuario.email);
+      await refrescar(usuario.email);
       mostrarMensaje(`Usuario «${usuario.nombre}» dado de alta.`);
     } catch (error) {
-      // localStorage puede fallar si está lleno o bloqueado por el navegador
       console.error(error);
-      mostrarMensaje("No se ha podido guardar el usuario.", "danger");
+      mostrarMensaje(textoDeError(error, "No se ha podido guardar el usuario."), "danger");
     }
   },
   () => mostrarMensaje("Revisa los campos marcados.", "warning"),
 );
+
+// Texto para el aviso: el del servidor si es un error esperado (sin permiso, datos no válidos...).
+function textoDeError(error, porDefecto) {
+  const esperado = ["FORBIDDEN", "BAD_USER_INPUT", "NOT_FOUND"];
+  return error instanceof ErrorApi && esperado.includes(error.code) ? error.message : porDefecto;
+}
 
 // CONSULTA
 function crearFila(usuario, emailActivo, emailNuevo) {
@@ -84,14 +79,9 @@ function crearFila(usuario, emailActivo, emailNuevo) {
     tdNombre.appendChild(badge);
   }
 
-  // Contraseña oculta salvo que se active el interruptor
-  const tdPassword = celda(verPasswords.checked ? usuario.password : "••••••");
-  tdPassword.classList.add("font-monospace");
-
   fila.append(
     tdNombre,
     celda(usuario.email),
-    tdPassword,
     crearBotonBorrar(
       { email: usuario.email, nombre: usuario.nombre },
       `Borrar a ${usuario.nombre}`,
@@ -101,19 +91,22 @@ function crearFila(usuario, emailActivo, emailNuevo) {
 }
 
 // Vuelve a leer los usuarios y repinta la tabla (orden alfabético por nombre).
-function refrescar(emailNuevo = null) {
+async function refrescar(emailNuevo = null) {
   let usuarios = [];
+  let emailActivo = null;
   try {
-    usuarios = [...almacenaje.obtenerUsuarios()].sort((a, b) =>
+    usuarios = [...(await almacenaje.obtenerUsuarios())].sort((a, b) =>
       String(a.nombre).localeCompare(String(b.nombre), "es"),
     );
+    emailActivo = (await almacenaje.obtenerUsuarioActivo())?.email ?? null;
   } catch (error) {
     console.error(error);
-    mostrarMensaje("No se han podido cargar los usuarios.", "danger");
+    const sinPermiso = error instanceof ErrorApi && error.code === "FORBIDDEN";
+    mostrarMensaje(
+      sinPermiso ? "Solo un administrador puede ver la lista de usuarios." : "No se han podido cargar los usuarios.",
+      sinPermiso ? "warning" : "danger",
+    );
   }
-
-  const activo = almacenaje.obtenerUsuarioActivo();
-  const emailActivo = activo ? activo.email : null;
 
   pintarTabla({
     tbody,
@@ -125,8 +118,8 @@ function refrescar(emailNuevo = null) {
 }
 
 // BORRADO
-alBorrar(tbody, ({ email, nombre }) => {
-    const activo = almacenaje.obtenerUsuarioActivo();
+alBorrar(tbody, async ({ email, nombre }) => {
+    const activo = await almacenaje.obtenerUsuarioActivo();
     const aviso = activo && activo.email === email
         ? "\nEs el usuario con la sesión abierta: se cerrará la sesión."
         : "";
@@ -134,27 +127,19 @@ alBorrar(tbody, ({ email, nombre }) => {
     if (!confirm(`¿Borrar al usuario «${nombre}» (${email})?${aviso}`)) return false;
 
     try {
-        almacenaje.borrarUsuario(email);
-        refrescar();
-        actualizarBarra(); // por si se ha borrado el usuario activo
+        await almacenaje.borrarUsuario(email);
+        await refrescar();
+        await actualizarBarra(); // por si se ha borrado el usuario activo
         mostrarMensaje(`Usuario «${nombre}» borrado.`);
         return true;
     } catch (error) {
         console.error(error);
-        mostrarMensaje("No se ha podido borrar el usuario.", "danger");
+        mostrarMensaje(textoDeError(error, "No se ha podido borrar el usuario."), "danger");
         return false;
     }
 });
 
 // INICIO
 document.addEventListener("DOMContentLoaded", async () => {
-
-  verPasswords.addEventListener("change", () => refrescar());
-
-  // Si otra pestaña cambia usuarios o sesión, se actualiza esta
-  window.addEventListener("storage", () => {
-    refrescar();
-  });
-
-  refrescar();
+  await refrescar();
 });

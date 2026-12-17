@@ -40,9 +40,13 @@ const formulario = crearFormulario(
 );
 
 // USUARIO ACTIVO: precarga su email en el formulario
-function precargarEmail() {
-  const usuario = almacenaje.obtenerUsuarioActivo();
-  if (usuario) formulario.campos.email.value = usuario.email;
+async function precargarEmail() {
+  try {
+    const usuario = await almacenaje.obtenerUsuarioActivo();
+    if (usuario) formulario.campos.email.value = usuario.email;
+  } catch (error) {
+    console.error(error); // sin servidor: el formulario se queda sin precargar
+  }
 }
 
 // ALTA
@@ -127,7 +131,7 @@ alBorrar(tbody, async ({ id, titulo }) => {
 
 // INICIO
 document.addEventListener("DOMContentLoaded", async () => {
-  precargarEmail();
+  await precargarEmail();
 
   let temporizador;
   window.addEventListener("resize", () => {
