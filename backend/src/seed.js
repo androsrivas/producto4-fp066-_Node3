@@ -1,12 +1,12 @@
 // src/seed.js
 // Carga los datos de ejemplo en MongoDB (npm run seed). Se puede ejecutar varias veces sin duplicar.
 import { conectar, cerrar } from "./db/conexion.js";
-import { inicializar } from "./db/inicializar.js";
+import { prepararModelos } from "./models/index.js";
 import { cargarDatosDemo } from "./data/demo.js";
 
 try {
     await conectar();
-    await inicializar();
+    await prepararModelos();
     await cargarDatosDemo();
     console.log("Datos de ejemplo cargados");
 } catch (error) {
