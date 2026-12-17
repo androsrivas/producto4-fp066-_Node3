@@ -177,7 +177,7 @@ Con el servidor en marcha y los datos de ejemplo cargados:
 
 El repositorio ya trae la configuración de CodeSandbox: `.devcontainer/devcontainer.json` (Node 22) y `.codesandbox/tasks.json` (instala las dependencias del backend, arranca el servidor en el puerto 4000 y abre la vista previa). Express sirve el frontend, GraphQL y Socket.io en ese mismo puerto, así que no hay CORS y la cookie de sesión vale para todo.
 
-1. **Atlas:** crea un clúster gratuito (M0), un usuario de base de datos y, en *Network Access*, permite el acceso desde cualquier IP (`0.0.0.0/0`), porque CodeSandbox no tiene IP fija. Copia la URI `mongodb+srv://...`.
+1. **Atlas:** crea un clúster gratuito (M0) y un usuario de base de datos con **permisos mínimos**: rol `readWrite` solo sobre la base de datos `tandem` (no `atlasAdmin`). En *Network Access*, permite el acceso desde cualquier IP (`0.0.0.0/0`), porque CodeSandbox no tiene IP fija. Copia la URI `mongodb+srv://...`.
 2. **CodeSandbox:** *Import repository* con este repositorio. Se crea un Devbox que usa la configuración anterior.
 3. **Secrets** (*Project settings → Env variables*):
 
@@ -190,7 +190,7 @@ El repositorio ya trae la configuración de CodeSandbox: `.devcontainer/devconta
 
    `PORT` no hace falta (4000 por defecto) y `CORS_ORIGIN` tampoco (mismo origen).
 4. **Datos de ejemplo:** ejecuta **una vez** la tarea *Cargar datos de ejemplo* (`npm run seed`). Vacía y vuelve a cargar los usuarios e intercambios de demo.
-5. **Reinicia** la tarea *Servidor* para que lea los secrets y haz público el sandbox.
+5. **Reinicia** el Devbox (no basta con la tarea: las variables de entorno se leen al arrancar) y haz público el sandbox. Antes de poner los secrets, el servidor falla con `Falta la variable de entorno MONGODB_URI`: es lo esperado.
 
 ### Qué cambia en producción
 - **HTTPS:** lo pone el proxy de CodeSandbox. Con `trust proxy`, Express ve la petición como HTTPS y por eso la cookie `tandem.sid` se envía con `Secure`. Sin HTTPS no se crea la cookie (es lo esperado).
