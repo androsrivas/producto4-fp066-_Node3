@@ -11,6 +11,8 @@ en una sola aplicación servida por Express, con:
 
 Stack: Node.js 22 · Express 5 · Apollo Server · MongoDB 7 · Mongoose · Socket.io · Vanilla JS (módulos ES) · Bootstrap 5.3.3.
 
+**Demo desplegada (Render + MongoDB Atlas):** https://node3-tandem-p4.onrender.com · la primera visita puede tardar unos 50 s si el servicio está dormido. Pasos en [backend/README.md](backend/README.md#despliegue-render--mongodb-atlas).
+
 > **Estado (Fase 2).** Ya están la sesión en el servidor (#11), Express sirviendo el frontend (#2) y el cliente `api.js` (#14).
 > Mongoose, roles, Socket.io y HTTPS están en pull requests abiertas. Este README describe cómo arrancarlo **hoy**, el plan del P4 y los **contratos** que el equipo ha acordado. La versión final del README se escribe en la issue #28.
 
@@ -63,7 +65,7 @@ En CodeSandbox y Render no hacen falta: el proxy ya ofrece HTTPS y el servidor d
 | 1 · Bases en paralelo | 4–10 dic | Mongoose (modelos, plugin, seed), HTTPS, sesión, permisos, `api.js` y caché |
 | 2 · Integración | 11–13 dic | Permisos en los resolvers, `almacenaje` con fetch, UI por rol, Socket.io |
 | 3 · Pruebas | 14–15 dic | Colección Postman P4, pruebas cruzadas, revisión de seguridad |
-| 4 · Entrega | 16–18 dic | CodeSandbox + Atlas, README final y JSDoc, memoria, vídeo |
+| 4 · Entrega | 16–18 dic | Render + Atlas, README final y JSDoc, memoria, vídeo |
 
 ### Roles del equipo
 

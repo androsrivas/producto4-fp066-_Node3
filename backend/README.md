@@ -171,36 +171,38 @@ Con el servidor en marcha y los datos de ejemplo cargados:
 - **Postman:** importa la colección y ejecútala con el *Collection Runner*, en orden. EL login guarda la cookie de sesión `tandem.sid` y Postman la envía sola en las peticiones siguientes (no hace falta configurar ninguna autorización).
 - **Línea de comandos:** `npx newman run postman/Tandem-P4.postman_collection.json` (desde la raíz del repositorio).
 
-## Despliegue (CodeSandbox + MongoDB Atlas)
+## Despliegue (Render + MongoDB Atlas)
 
-**Demo desplegada:** _pendiente: enlace público del sandbox_
+**Demo desplegada:** https://node3-tandem-p4.onrender.com (credenciales de demo más arriba).
+El plan gratuito de Render se duerme tras unos 15 minutos sin uso: la primera visita puede tardar unos 50 s.
 
-El repositorio ya trae la configuración de CodeSandbox: `.devcontainer/devcontainer.json` (Node 22) y `.codesandbox/tasks.json` (instala las dependencias del backend, arranca el servidor en el puerto 4000 y abre la vista previa). Express sirve el frontend, GraphQL y Socket.io en ese mismo puerto, así que no hay CORS y la cookie de sesión vale para todo.
+Express sirve el frontend, GraphQL y Socket.io en el mismo servicio y puerto, así que no hay CORS y la cookie de sesión vale para todo.
 
-1. **Atlas:** crea un clúster gratuito (M0) y un usuario de base de datos con **permisos mínimos**: rol `readWrite` solo sobre la base de datos `tandem` (no `atlasAdmin`). En *Network Access*, permite el acceso desde cualquier IP (`0.0.0.0/0`), porque CodeSandbox no tiene IP fija. Copia la URI `mongodb+srv://...`.
-2. **CodeSandbox:** *Import repository* con este repositorio. Se crea un Devbox que usa la configuración anterior.
-3. **Secrets** (*Project settings → Env variables*):
+1. **Atlas:** clúster gratuito (M0) y un usuario de base de datos con **permisos mínimos**: rol `readWrite` solo sobre la base de datos `tandem_p4` (no `atlasAdmin`). En *Network Access*, acceso desde cualquier IP (`0.0.0.0/0`), porque Render Free no tiene IP fija. Copia la URI `mongodb+srv://...`.
+2. **Render:** *New Web Service* con este repositorio (como repositorio Git público), *Root Directory* `backend`, *Build Command* `npm ci`, *Start Command* `npm start` y plan *Free*.
+3. **Variables de entorno:**
 
    | Variable | Valor |
    |---|---|
    | `MONGODB_URI` | La URI de Atlas |
-   | `MONGODB_DB` | `tandem` |
-   | `SESSION_SECRET` | Una cadena larga y aleatoria (ver `.env.example`) |
+   | `MONGODB_DB` | `tandem_p4` |
+   | `SESSION_SECRET` | Cadena aleatoria (botón *Generate* de Render) |
    | `NODE_ENV` | `production` |
+   | `NODE_VERSION` | `22` |
 
-   `PORT` no hace falta (4000 por defecto) y `CORS_ORIGIN` tampoco (mismo origen).
-4. **Datos de ejemplo:** ejecuta **una vez** la tarea *Cargar datos de ejemplo* (`npm run seed`). Vacía y vuelve a cargar los usuarios e intercambios de demo.
-5. **Reinicia** el Devbox (no basta con la tarea: las variables de entorno se leen al arrancar) y haz público el sandbox. Antes de poner los secrets, el servidor falla con `Falta la variable de entorno MONGODB_URI`: es lo esperado.
+   Render define `PORT` por su cuenta y `CORS_ORIGIN` no hace falta (mismo origen). Sin `MONGODB_URI` el servidor no arranca (`Falta la variable de entorno MONGODB_URI`): es lo esperado.
+4. **Datos de ejemplo, una sola vez:** cambia temporalmente el *Build Command* a `npm ci && npm run seed`, deja que despliegue (en el log sale «Datos de ejemplo cargados») y vuelve a ponerlo en `npm ci`. Así el seed usa la URI guardada en Render y no hace falta tenerla en local. El seed vacía y vuelve a cargar usuarios e intercambios.
 
 ### Qué cambia en producción
-- **HTTPS:** lo pone el proxy de CodeSandbox. Con `trust proxy`, Express ve la petición como HTTPS y por eso la cookie `tandem.sid` se envía con `Secure`. Sin HTTPS no se crea la cookie (es lo esperado).
+- **HTTPS:** lo pone el proxy de Render. Con `trust proxy`, Express ve la petición como HTTPS y la cookie `tandem.sid` sale con `HttpOnly; Secure; SameSite=Lax`.
 - **Errores:** sin stacktrace ni detalles internos.
 - **Cabeceras:** helmet con CSP propia y HSTS.
 - **Socket.io:** usa la misma sesión y conecta por WebSocket a través del proxy.
 
-Comprobado en local simulando el proxy (`NODE_ENV=production` y `X-Forwarded-Proto: https`): cookie `HttpOnly; Secure; SameSite=Lax`, `yo` con la cookie, errores sin stacktrace, HSTS y CSP, y Socket.io conectado por WebSocket.
+### Comprobado en la URL pública
+`/healthy` 200; `/` redirige a `/pages/index.html`; HSTS y CSP; login como admin (`ADMIN`) y como usuario (`USUARIO`) con cookie `Secure`; `usuarios` devuelve 3 al admin y `FORBIDDEN` al usuario; el usuario solo ve sus intercambios; Socket.io conecta para los dos y, cuando el usuario crea y borra un intercambio, el evento le llega a él y al admin; sin sesión, `UNAUTHENTICATED`.
 
-**Alternativa:** en el P3 se desplegó en Render (*Root Directory* `backend`, *Build* `npm install`, *Start* `npm start`, las mismas variables). Sirve igual si CodeSandbox da problemas.
+**CodeSandbox:** el repositorio también trae `.devcontainer/` y `.codesandbox/tasks.json` (Node 22, arranque en el puerto 4000, tareas de seed y tests) por si se quiere abrir allí, con las mismas variables (`MONGODB_DB=tandem` o la que se use).
 
 ## Flujo de trabajo del equipo
 
