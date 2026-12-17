@@ -2,6 +2,7 @@
 // Página de Intercambios: alta, consulta, borrado (servidor vía almacenaje.js) y gráfico canvas nativo.
 import "./componentes/layout.js";
 import * as almacenaje from "./almacenaje.js";
+import { invalidar } from "./api.js";
 import { dibujarGrafico } from "./componentes/grafico.js";
 import { crearFormulario } from "./componentes/formulario.js";
 import {
@@ -12,15 +13,18 @@ import {
 import { mostrarAviso, celda } from "./utils/dom.js";
 import { formatearFecha } from "./utils/formato.js";
 import { esEmail, esFecha, longitudEntre } from "./utils/validacion.js";
-import { TIPOS } from "./utils/constantes.js";
+import { TIPOS, esAdmin } from "./utils/constantes.js";
 
 let intercambiosActuales = [];
+let usuarioActivo = null;
 
 // Elementos de la página
 const tbody = document.getElementById("tablaIntercambios");
 const total = document.getElementById("totalIntercambios");
 const canvas = document.getElementById("graficoIntercambios");
 const contenedorMensajes = document.getElementById("mensajes");
+const grupoEmail = document.getElementById("grupoEmail");
+const btnRefrescar = document.getElementById("btnRefrescar");
 
 // MENSAJES
 function mostrarMensaje(texto, tipo = "success") {
@@ -39,14 +43,19 @@ const formulario = crearFormulario(
   },
 );
 
-// USUARIO ACTIVO: precarga su email en el formulario
-async function precargarEmail() {
+// USUARIO ACTIVO: precarga su email y, si NO es admin, oculta el campo (el servidor exige que sea el suyo).
+// Si no se puede saber quién es (sin servidor), el campo se queda visible para que la validación se vea.
+async function prepararFormulario() {
   try {
-    const usuario = await almacenaje.obtenerUsuarioActivo();
-    if (usuario) formulario.campos.email.value = usuario.email;
+    usuarioActivo = await almacenaje.obtenerUsuarioActivo();
   } catch (error) {
-    console.error(error); // sin servidor: el formulario se queda sin precargar
+    console.error(error);
+    return;
   }
+  if (!usuarioActivo) return; // sin sesión: api.js ya está llevando al login
+
+  formulario.campos.email.value = usuarioActivo.email;
+  grupoEmail.classList.toggle("d-none", !esAdmin(usuarioActivo));
 }
 
 // ALTA
@@ -67,6 +76,12 @@ formulario.alEnviar(
 );
 
 // CONSULTA
+// Un admin puede borrar cualquier intercambio; un usuario normal solo los suyos
+// (el servidor ya solo le envía esos, y rechaza el borrado de los ajenos).
+function puedeBorrar(intercambio) {
+  return esAdmin(usuarioActivo) || intercambio.email === usuarioActivo?.email;
+}
+
 function crearFila(i) {
   const fila = document.createElement("tr");
 
@@ -83,7 +98,9 @@ function crearFila(i) {
     celda(formatearFecha(i.fecha)),
     celda(i.descripcion),
     tdTipo,
-    crearBotonBorrar({ id: i.id, titulo: i.titulo }, `Borrar ${i.titulo}`),
+    puedeBorrar(i)
+      ? crearBotonBorrar({ id: i.id, titulo: i.titulo }, `Borrar ${i.titulo}`)
+      : celda(""),
   );
 
   return fila;
@@ -129,9 +146,18 @@ alBorrar(tbody, async ({ id, titulo }) => {
   }
 });
 
+// REFRESCAR: vacía la caché para pedir los datos de verdad al servidor
+// (si no, durante el TTL de la caché se repetiría la respuesta guardada).
+btnRefrescar.addEventListener("click", async () => {
+  btnRefrescar.disabled = true;
+  invalidar();
+  await refrescar(); // no lanza: los errores ya los muestra refrescar() con un aviso
+  btnRefrescar.disabled = false;
+});
+
 // INICIO
 document.addEventListener("DOMContentLoaded", async () => {
-  await precargarEmail();
+  await prepararFormulario();
 
   let temporizador;
   window.addEventListener("resize", () => {

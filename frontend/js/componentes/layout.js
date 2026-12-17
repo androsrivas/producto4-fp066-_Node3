@@ -4,13 +4,14 @@
 // - <body data-pagina="dashboard|login|intercambios|usuarios">
 // - <header id="layout-header"></header> ... <footer id="layout-footer"></footer> y que su script de página importe este módulo en primer lugar.
 import { obtenerUsuarioActivo, cerrarSesion } from "../almacenaje.js";
+import { esAdmin } from "../utils/constantes.js";
 
 // Enlaces de la barra: siempre los cuatro que pide el enunciado
 const ENLACES = [
     { pagina: "dashboard", texto: "Dashboard", href: "index.html" },
     { pagina: "login", texto: "Login", href: "login.html" },
     { pagina: "intercambios", texto: "Intercambios", href: "exchanges.html" },
-    { pagina: "usuarios", texto: "Usuarios", href: "users.html" },
+    { pagina: "usuarios", texto: "Usuarios", href: "users.html", soloAdmin: true },
 ];
 
 // Título de la pestaña del navegador según la página.
@@ -30,9 +31,10 @@ function tituloDe(pagina) {
 }
 
 function crearCabecera(paginaActual) {
-    const enlaces = ENLACES.map(({ pagina, texto, href }) => {
+    const enlaces = ENLACES.map(({ pagina, texto, href, soloAdmin }) => {
         const activo = pagina === paginaActual;
-        return `<li class="nav-item">
+        // Los enlaces soloAdmin nacen ocultos: actualizarBarra() los muestra si el usuario es admin
+        return `<li class="nav-item${soloAdmin ? " d-none" : ""}"${soloAdmin ? " data-solo-admin" : ""}>
             <a class="nav-link${activo ? " active" : ""}" href="${href}"${activo ? ' aria-current="page"' : ""}>${texto}</a>
         </li>`;
     }).join("");
@@ -46,7 +48,7 @@ function crearCabecera(paginaActual) {
                 </button>
                 <div class="collapse navbar-collapse" id="menu">
                     <ul class="navbar-nav me-auto">${enlaces}</ul>
-                    <span class="navbar-text me-3">Usuario: <strong id="usuarioActivo">-no login-</strong></span>
+                    <span class="navbar-text me-3">Usuario: <strong id="usuarioActivo">-no login-</strong> <span class="badge text-bg-light d-none" id="rolActivo"></span></span>
                     <button type="button" class="btn btn-light btn-sm d-none" id="botonSesion">Cerrar sesión</button>
                 </div>
             </div>
@@ -60,8 +62,9 @@ function crearPie() {
     `;
 }
 
-// Escribe el nombre del usuario activo (o -no login-) y muestra u oculta "Cerrar sesión".
-// Pregunta al servidor (con la caché del cliente), así que es asíncrona.
+// Escribe el nombre y el rol del usuario activo (o -no login-), muestra u oculta "Cerrar sesión"
+// y los enlaces solo para admin. Pregunta al servidor (con la caché del cliente), así que es asíncrona.
+// Devuelve el usuario activo (null si no hay sesión o el servidor no responde).
 export async function actualizarBarra() {
     let usuario = null;
     try {
@@ -70,10 +73,22 @@ export async function actualizarBarra() {
         console.error(error); // sin servidor: la barra se queda como "-no login-"
     }
     const etiqueta = document.getElementById("usuarioActivo");
+    const insignia = document.getElementById("rolActivo");
     const boton = document.getElementById("botonSesion");
 
     if (etiqueta) etiqueta.textContent = usuario ? usuario.nombre : "-no login-";
+    if (insignia) {
+        insignia.textContent = esAdmin(usuario) ? "Admin" : "Usuario";
+        insignia.classList.toggle("d-none", !usuario);
+    }
     if (boton) boton.classList.toggle("d-none", !usuario);
+
+    // Los enlaces marcados con data-solo-admin empiezan ocultos y solo se muestran a un admin
+    document.querySelectorAll("[data-solo-admin]").forEach((li) => {
+        li.classList.toggle("d-none", !esAdmin(usuario));
+    });
+
+    return usuario;
 }
 
 // Inserta cabecera y pie en la página actual
