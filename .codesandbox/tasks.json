@@ -11,9 +11,6 @@
       "name": "Servidor (Express + GraphQL + Socket.io)",
       "command": "cd backend && npm start",
       "runAtStart": true,
-      "restartOn": {
-        "files": ["backend/package-lock.json"]
-      },
       "preview": {
         "port": 4000
       }
