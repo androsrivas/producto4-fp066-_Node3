@@ -9,6 +9,7 @@ import { errorValidacion, errorNoEncontrado, errorDemasiadosIntentos, requerirAu
 import { crearLimitador } from "../../utils/limiteIntentos.js";
 import { config } from "../../config.js";
 import { esEmail, longitudEntre, NOMBRE_RE } from "../../utils/validacion.js";
+import { EVENTOS, publicar } from "../../sockets/index.js";
 
 const ERROR_LOGIN = "Email o contraseña incorrectos";
 
@@ -147,7 +148,13 @@ export const resolversUsuarios = {
             const borrado = await usuariosRepo.borrarPorEmail(correo);
             if (!borrado) throw errorNoEncontrado("Usuario");
 
+            // Se leen antes los ids: tras el borrado en cascada ya no se pueden saber, y el Dashboard
+            // necesita un intercambio:borrado por cada uno para quitarlos de pantalla.
+            const aBorrar = await intercambiosRepo.listar({ email: correo });
             await intercambiosRepo.borrarPorEmail(correo);
+            for (const intercambio of aBorrar) {
+                publicar(EVENTOS.BORRADO, { id: String(intercambio.id) }, correo);
+            }
             return true;
         },
 

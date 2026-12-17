@@ -3,6 +3,7 @@ import * as intercambiosRepo from "../../repositories/intercambios.js";
 import * as usuariosRepo from "../../repositories/usuarios.js";
 import { errorNoEncontrado, errorValidacion, requerirAuth } from "../../utils/errores.js";
 import { esEmail, esFecha, longitudEntre } from "../../utils/validacion.js";
+import { EVENTOS, publicar } from "../../sockets/index.js";
 
 /**
  * Valida los datos de alta de un intercambio.
@@ -103,7 +104,9 @@ export const resolversIntercambios = {
         altaIntercambio: async (_, { input }, contexto) => {
             requerirAuth(contexto);
             await validarIntercambio(input);
-            return intercambiosRepo.crear(normalizarIntercambio(input));
+            const intercambio = await intercambiosRepo.crear(normalizarIntercambio(input));
+            publicar(EVENTOS.CREADO, intercambio, intercambio.email); // después de guardar en Mongo
+            return intercambio;
         },
 
         /**
@@ -116,7 +119,11 @@ export const resolversIntercambios = {
          */
         borrarIntercambio: async (_, { id }, contexto) => {
             requerirAuth(contexto);
-            return intercambiosRepo.borrar(id);
+            // El email del propietario hay que leerlo antes de borrar: después ya no existe el documento
+            const existente = await intercambiosRepo.buscarPorId(id);
+            const borrado = await intercambiosRepo.borrar(id);
+            if (borrado && existente) publicar(EVENTOS.BORRADO, { id: String(existente.id) }, existente.email);
+            return borrado;
         },
 
         /**
@@ -132,6 +139,7 @@ export const resolversIntercambios = {
             requerirAuth(contexto);
             const intercambio = await intercambiosRepo.seleccionar(id);
             if (!intercambio) throw errorNoEncontrado("Intercambio");
+            publicar(EVENTOS.SELECCIONADO, { id: String(intercambio.id) }, intercambio.email);
             return intercambio;
         },
 
@@ -148,6 +156,7 @@ export const resolversIntercambios = {
             requerirAuth(contexto);
             const intercambio = await intercambiosRepo.deseleccionar(id);
             if (!intercambio) throw errorNoEncontrado("Intercambio");
+            publicar(EVENTOS.DESELECCIONADO, { id: String(intercambio.id) }, intercambio.email);
             return intercambio;
         },
     },
