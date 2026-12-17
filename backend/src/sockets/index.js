@@ -21,6 +21,9 @@ export const roomDeUsuario = (email) => `user:${email}`;
 /** Room a la que entran todos los administradores. */
 export const ROOM_ADMINS = "admins";
 
+/** Room de una sesión concreta (una cookie). Sirve para desconectar solo esa sesión en el logout. */
+export const roomDeSesion = (idSesion) => `sesion:${idSesion}`;
+
 /** @type {import("socket.io").Server|null} */
 let io = null;
 
@@ -28,7 +31,8 @@ let io = null;
  * Engancha Socket.io al servidor HTTP(S) y protege el namespace con la sesión de Express.
  * - Reutiliza el middleware de sesión (`io.engine.use`): lee la misma cookie que /graphql.
  * - Rechaza la conexión (`connect_error` con message "UNAUTHENTICATED") si no hay sesión válida.
- * - Cada cliente entra en la room `user:<email>` y, si es admin, también en `admins`.
+ * - Cada cliente entra en la room `user:<email>`, en `sesion:<id de sesión>` y, si es admin, también en `admins`.
+ * - Las rooms se calculan al conectar: si cambian la sesión o el rol, hay que desconectar el socket (ver desconectarSesion y desconectarUsuario).
  *
  * @param {import("node:http").Server} server - El mismo servidor que usa Express (comparten puerto).
  * @param {import("express").RequestHandler} sesion - Middleware de sesión (auth/sesion.js).
@@ -62,6 +66,7 @@ export function iniciarSockets(server, sesion, { buscarUsuario = usuariosRepo.bu
     nsp.on("connection", (socket) => {
         const { email, rol } = socket.data.usuario;
         socket.join(roomDeUsuario(email));
+        socket.join(roomDeSesion(socket.request.sessionID));
         if (rol === "admin") socket.join(ROOM_ADMINS);
     });
 
@@ -79,6 +84,27 @@ export function iniciarSockets(server, sesion, { buscarUsuario = usuariosRepo.bu
  */
 export function publicar(evento, payload, emailPropietario) {
     io?.of(NAMESPACE).to([roomDeUsuario(emailPropietario), ROOM_ADMINS]).emit(evento, payload);
+}
+
+/**
+ * Desconecta los sockets abiertos con una sesión. Se llama en el logout: sin esto, la pestaña seguiría
+ * recibiendo eventos aunque la sesión ya no exista. El cliente recibe `disconnect` con motivo "io server disconnect".
+ * @param {string} idSesion - `req.sessionID` de la sesión que se cierra.
+ * @returns {void}
+ */
+export function desconectarSesion(idSesion) {
+    if (idSesion) io?.of(NAMESPACE).in(roomDeSesion(idSesion)).disconnectSockets();
+}
+
+/**
+ * Desconecta todos los sockets de un usuario (todas sus sesiones). Se llama al borrarlo y al cambiarle el rol:
+ * sus rooms (`admins`) se calcularon al conectar y ya no son válidas. Si sigue teniendo sesión, el cliente
+ * puede volver a conectar (`socket.connect()`) y entra con las rooms nuevas.
+ * @param {string} email - Email del usuario.
+ * @returns {void}
+ */
+export function desconectarUsuario(email) {
+    if (email) io?.of(NAMESPACE).in(roomDeUsuario(email)).disconnectSockets();
 }
 
 /**
