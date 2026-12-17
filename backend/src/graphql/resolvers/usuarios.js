@@ -58,9 +58,11 @@ export const resolversUsuarios = {
          * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
          * @returns {Promise<object[]>} Usuarios ordenados por nombre.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si no es admin.
          */
         usuarios: async (_, __, contexto) => {
-            requerirAuth(contexto);
+            // Sin recurso: el admin tiene "any" y pasa; un usuario normal tiene "usuario:leer:own", pero own sin recurso falla cerrado en puede() -> FORBIDDEN (listar usuarios es solo del admin).
+            requerirPermiso(contexto, "usuario:leer");
             return usuariosRepo.listar();
         },
     },
@@ -119,13 +121,11 @@ export const resolversUsuarios = {
          * @returns {Promise<object>} Usuario creado, sin passwordHash.
          * @throws {GraphQLError} BAD_USER_INPUT si algún dato no es válido o ya existe un usuario con ese email.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
-         * @throws {GraphQLError} FORBIDDEN si un usuario normal envía rol
+         * @throws {GraphQLError} FORBIDDEN si no es admin
          */
         altaUsuario: async (_, { input }, contexto) => {
-            requerirAuth(contexto);
+            requerirPermiso(contexto, "usuario:crear");
             validarAlta(input);
-            // Solo un admin puede dar un rol en el alta (criterio de #13): un usuario normal recibe FORBIDDEN
-            if (input.rol) requerirPermiso(contexto, "usuario:cambiarRol");
 
             // La contraseña en claro llega al modelo, cuyo hook de validate la convierte en hash bcrypt
             const usuario = await usuariosRepo.crear({ nombre: input.nombre.trim(), email: input.email, password: input.password, rol: input.rol });
@@ -134,21 +134,29 @@ export const resolversUsuarios = {
         },
 
         /**
-         * Borra al usuario y, en cascada, todos sus intercambios.
+         * Borra al usuario y, en cascada, todos sus intercambios. Solo admin.
+         * Un admin no puede borrarse a sí mismo: se quedaría con una sesión que apunta a un usuario que ya no existe.
          * @param {object} _ - Objeto padre (no se usa).
          * @param {{ email: string }} args - Email del usuario a borrar.
          * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
          * @returns {Promise<boolean>} true si se ha borrado.
+         * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión; FORBIDDEN si no es admin.
+         * @throws {GraphQLError} BAD_USER_INPUT si el admin intenta borrarse a sí mismo.
          * @throws {GraphQLError} NOT_FOUND si no existe ningún usuario con ese email.
-         * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
          */
         borrarUsuario: async (_, { email }, contexto) => {
-            requerirAuth(contexto);
+            // Permiso primero (como cambiarRol): un no-admin no puede averiguar qué emails existen
+            const usuario = requerirPermiso(contexto, "usuario:borrar");
 
             // Se normaliza una sola vez: el repo de intercambios no hace trim() y, sin esto,
             // " Laura@tandem.com " borraría al usuario pero dejaría sus intercambios huérfanos.
             const correo = email.trim().toLowerCase();
 
+            // Antes de buscarlo: si es su propio email, existe seguro
+            if (correo === usuario.email) {
+                throw errorValidacion("No puedes borrar tu propio usuario.", "email");
+            }
+            
             const borrado = await usuariosRepo.borrarPorEmail(correo);
             if (!borrado) throw errorNoEncontrado("Usuario");
 

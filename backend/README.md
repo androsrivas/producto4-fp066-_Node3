@@ -149,6 +149,7 @@ Los errores llevan un código en `extensions.code`:
 | `BAD_USER_INPUT` | Datos no válidos, credenciales incorrectas, email duplicado |
 | `NOT_FOUND` | El usuario o el intercambio no existe |
 | `UNAUTHENTICATED` | No hay sesión o ha caducado (HTTP 401) |
+| `FORBIDDEN` | Hay sesión, pero el rol no puede hacer esa acción o no sobre ese recurso (HTTP 403) | 
 | `TOO_MANY_REQUESTS` | Demasiados logins fallidos para ese email (HTTP 429). Indica `reintentarEnSegundos` |
 | `INTERNAL_SERVER_ERROR` | Error inesperado. En producción solo se envía un mensaje genérico, sin stacktrace |
 
@@ -156,6 +157,7 @@ Los errores llevan un código en `extensions.code`:
 
 - Contraseñas con **bcrypt**; el hash nunca sale en la API.
 - **Sesión en el servidor** (`express-session` + `connect-mongo`, colección `sessions`): cookie `tandem.sid` firmada con `SESSION_SECRET`, `httpOnly`, `sameSite: "lax"` y `secure` en producción. EL login regenera la sesión (evita la fijación de sesión).
+- **Roles y permisos en el servidor** (`auth/permisos.js`): un usuario normal solo ve y modifica sus intercambios; gestionar usuarios es solo del admin. Ver «Roles y permisos» en el README principal.
 - **helmet** (cabeceras de seguridad, con CSP en producción) y **CORS** solo en desarrollo (en producción el frontend y la API comparten origen).
 - Límite de **intentos de login** por email (5 fallos, 15 minutos) y tiempo de respuesta constante, exista o no el usuario.
 - Los errores internos y el stacktrace no se envían al cliente en producción.
@@ -163,7 +165,7 @@ Los errores llevan un código en `extensions.code`:
 ## Pruebas
 
 La colección de Postman está en [`../postman/Tandem-P4.postman_collection.json`](../postman/Tandem-P4.postman_collection.json)
-(40 peticiones, con comprobaciones automáticas de casos correctos y de error).
+(57 peticiones, con comprobaciones automáticas de casos correctos y de error).
 Con el servidor en marcha y los datos de ejemplo cargados:
 
 - **Postman:** importa la colección y ejecútala con el *Collection Runner*, en orden. EL login guarda la cookie de sesión `tandem.sid` y Postman la envía sola en las peticiones siguientes (no hace falta configurar ninguna autorización).

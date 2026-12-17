@@ -27,7 +27,7 @@ test("las mutations publican el evento que dice el README", async () => {
   assert.equal(await R.Mutation.borrarIntercambio(null, { id: "zzz" }, ctx), false); assert.equal(eventos.length, n); // no existe: sin evento
   assert.equal(await R.Mutation.borrarIntercambio(null, { id: "a1" }, ctx), true); assert.deepEqual(eventos.at(-1), ["b", { id: "a1" }, "ana@t.com"]);
   eventos.length = 0;
-  await U.Mutation.borrarUsuario(null, { email: " Ana@T.com " }, ctx);
+  await U.Mutation.borrarUsuario(null, { email: " Ana@T.com " }, { usuario: { email: "laura@t.com", rol: "admin" } }); // otro admin: nadie se borra a sí mismo
   assert.deepEqual(eventos, [["b", { id: "a2" }, "ana@t.com"]]);
   assert.deepEqual(desconectados.at(-1), ["usuario", "ana@t.com"]); // sus sockets se cierran al borrarlo
 });
