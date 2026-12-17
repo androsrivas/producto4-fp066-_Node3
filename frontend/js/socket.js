@@ -33,6 +33,9 @@ async function crearSocketReal() {
  * - Al reconectar se avisa con `alReconectar`, porque durante la desconexión se pueden haber perdido eventos.
  * - Si el servidor rechaza la conexión por no haber sesión (UNAUTHENTICATED) no se reintenta: la propia página
  *   ya lleva al login cuando una petición responde 401.
+ * - Si es el servidor quien corta (motivo "io server disconnect": logout en otra pestaña, cambio de rol o usuario
+ *   borrado), Socket.io no reconecta solo. Se reconecta una vez: si la sesión sigue viva entra con las rooms de su
+ *   rol actual; si no, el servidor responde UNAUTHENTICATED y se queda desconectado.
  *
  * @param {{ alCambio: (evento:string, datos:object) => void, alReconectar?: () => void }} manejadores
  *   `alCambio` recibe el nombre del evento y su payload; `alReconectar` se llama al volver la conexión.
@@ -59,6 +62,10 @@ export async function conectarTiempoReal({ alCambio, alReconectar }, crearSocket
 
   socket.on("connect_error", (error) => {
     if (error.message === "UNAUTHENTICATED") socket.disconnect(); // sin sesión no tiene sentido reintentar
+  });
+
+  socket.on("disconnect", (motivo) => {
+    if (motivo === "io server disconnect") socket.connect();
   });
 
   for (const evento of EVENTOS) {
