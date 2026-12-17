@@ -119,7 +119,7 @@ el `email` del intercambio o del usuario coincide con el de la sesión).
 ### Sesión
 
 - `express-session` + `connect-mongo`: la sesión se guarda en la colección `sessions` y sobrevive a un reinicio del servidor.
-- Cookie `httpOnly`, `secure` en HTTPS y `sameSite: "lax"`. El frontend **no guarda nada**: ni token ni usuario.
+- Cookie `httpOnly`, `secure` en HTTPS y `sameSite: "lax"`. El frontend **no guarda credenciales**: ni token ni usuario. Solo guarda en `sessionStorage` la caché de consultas (se borra al cerrar la pestaña).
 - `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId`; el rol se lee de Mongo en cada petición (así un `cambiarRol` se aplica al momento). `logout` la destruye y borra la cookie.
 - Desaparece el JWT: `jsonwebtoken`, `JWT_SECRET` y la cabecera `Authorization`. Se añade `SESSION_SECRET` (obligatoria).
 
@@ -143,7 +143,7 @@ El resto de consultas y mutaciones del P3 se mantienen con el mismo nombre (ver 
   pero ahora **todas devuelven promesas**.
 - Los errores llegan como `ErrorApi { code, campo, status }`. `campo` permite marcar el campo del formulario.
   Un fallo de red o un HTTP 5xx da `code: "RED"`. `UNAUTHENTICATED` redirige a `login.html`.
-- Caché de las consultas (no de las mutaciones) con un TTL corto. Se invalida después de cada mutación y con cada evento del socket.
+- Caché de las consultas (no de las mutaciones) con un TTL corto, guardada en `sessionStorage` (por pestaña, se borra al cerrarla). Se vacía entera después de cada mutación (incluidos `login` y `logout`) y con cada evento del socket (`invalidar()` sin argumento).
 
 ### Eventos Socket.io
 
