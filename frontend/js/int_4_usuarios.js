@@ -11,6 +11,7 @@ import {
 } from "./componentes/tabla.js";
 import { mostrarAviso, celda } from "./utils/dom.js";
 import { esEmail, longitudEntre } from "./utils/validacion.js";
+import { esAdmin } from "./utils/constantes.js";
 
 // Letras (con tildes), espacios, punto, apóstrofo y guion. Debe empezar por letra.
 const NOMBRE_RE = /^\p{L}[\p{L} .'-]*$/u;
@@ -21,6 +22,7 @@ const NOMBRE_RE = /^\p{L}[\p{L} .'-]*$/u;
 const tbody = document.getElementById("tablaUsuarios");
 const total = document.getElementById("totalUsuarios");
 const contenedorMensajes = document.getElementById("mensajes");
+const contenido = document.getElementById("contenidoUsuarios");
 
 // MENSAJES
 function mostrarMensaje(texto, tipo = "success") {
@@ -79,13 +81,17 @@ function crearFila(usuario, emailActivo, emailNuevo) {
     tdNombre.appendChild(badge);
   }
 
+  // Un admin no puede borrarse a sí mismo (el servidor lo rechaza): en su fila no hay botón
+  const propio = usuario.email === emailActivo;
   fila.append(
     tdNombre,
     celda(usuario.email),
-    crearBotonBorrar(
-      { email: usuario.email, nombre: usuario.nombre },
-      `Borrar a ${usuario.nombre}`,
-    ),
+    propio
+      ? celda("")
+      : crearBotonBorrar(
+        { email: usuario.email, nombre: usuario.nombre },
+        `Borrar a ${usuario.nombre}`,
+      ),
   );
   return fila;
 }
@@ -139,7 +145,25 @@ alBorrar(tbody, async ({ email, nombre }) => {
     }
 });
 
-// INICIO
+// INICIO: solo un admin gestiona usuarios. A un usuario normal no se le enseña nada ni se piden datos.
 document.addEventListener("DOMContentLoaded", async () => {
+  let usuario;
+  try {
+    usuario = await almacenaje.obtenerUsuarioActivo();
+  } catch (error) {
+    console.error(error);
+    mostrarMensaje("No se ha podido comprobar la sesión.", "danger");
+    return;
+  }
+
+  if (!usuario) return; //sin sesión: api.js ya está llevando al login
+
+  if (!esAdmin(usuario)) {
+    // Sin duración: el aviso se queda, porque en esta página no hay nada más que ver
+    mostrarAviso(contenedorMensajes, "Solo un administrador puede gestionar usuarios.", "warning");
+    return;
+  }
+
+  contenido.classList.remove("d-none");
   await refrescar();
 });
