@@ -1,0 +1,30 @@
+{
+  "$schema": "https://codesandbox.io/schemas/tasks.json",
+  "setupTasks": [
+    {
+      "name": "Instalar dependencias del backend",
+      "command": "cd backend && npm ci"
+    }
+  ],
+  "tasks": {
+    "start": {
+      "name": "Servidor (Express + GraphQL + Socket.io)",
+      "command": "cd backend && npm start",
+      "runAtStart": true,
+      "restartOn": {
+        "files": ["backend/package-lock.json"]
+      },
+      "preview": {
+        "port": 4000
+      }
+    },
+    "seed": {
+      "name": "Cargar datos de ejemplo (una vez)",
+      "command": "cd backend && npm run seed"
+    },
+    "test": {
+      "name": "Tests del backend",
+      "command": "cd backend && npm test"
+    }
+  }
+}

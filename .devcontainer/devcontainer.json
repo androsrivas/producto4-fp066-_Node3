@@ -1,0 +1,8 @@
+{
+  "name": "Tándem (Node3)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "forwardPorts": [4000],
+  "portsAttributes": {
+    "4000": { "label": "Tándem", "onAutoForward": "openPreview" }
+  }
+}
