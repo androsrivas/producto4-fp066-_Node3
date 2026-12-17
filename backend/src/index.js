@@ -35,7 +35,7 @@ app.use(
                       "script-src": ["'self'", "https://cdn.jsdelivr.net", "https://code.jquery.com"],
                       "style-src": ["'self'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
                       "font-src": ["'self'", "https://fonts.gstatic.com"],
-                      "connect-src": ["'self'"],
+                      "connect-src": ["'self'", "https://cdn.jsdelivr.net"],
                   },
               }
             : false,

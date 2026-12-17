@@ -32,7 +32,7 @@ npm run dev                   # http://localhost:4000/graphql
 Express sirve también el frontend (una sola aplicación, mismo origen que `/graphql`): con el servidor en marcha basta abrir
 `http://localhost:4000/`, que redirige a `/pages/index.html`. Ya no hace falta Live Server.
 
-En producción (`NODE_ENV=production`) helmet aplica una CSP que solo permite cargar Bootstrap y jQuery desde sus CDN, las fuentes de Google (Poppins y Material Symbols), y conectar con el mismo origen (`/graphql` y Socket.io).
+En producción (`NODE_ENV=production`) helmet aplica una CSP que solo permite cargar Bootstrap y jQuery desde sus CDN, las fuentes de Google (Poppins y Material Symbols), y conectar con el mismo origen (`/graphql` y Socket.io) y jsDelivr, para los *source maps* de Bootstrap.
 
 En producción CORS queda desactivado porque el navegador y la API comparten origen.
 
