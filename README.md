@@ -11,9 +11,8 @@ en una sola aplicación servida por Express, con:
 
 Stack: Node.js 22 · Express 5 · Apollo Server · MongoDB 7 · Mongoose · Socket.io · Vanilla JS (módulos ES) · Bootstrap 5.3.3.
 
-> **Estado (Fase 0).** El código del repositorio es todavía el del Producto 3: el frontend usa la persistencia del navegador
-> y el backend usa el driver nativo y JWT. Este README describe cómo arrancarlo **hoy**, el plan del P4 y los
-> **contratos** que el equipo ha acordado. La versión final del README se escribe en el issue #28.
+> **Estado (Fase 2).** Ya están la sesión en el servidor (#11), Express sirviendo el frontend (#2) y el cliente `api.js` (#14).
+> Mongoose, roles, Socket.io y HTTPS están en pull requests abiertas. Este README describe cómo arrancarlo **hoy**, el plan del P4 y los **contratos** que el equipo ha acordado. La versión final del README se escribe en la issue #28.
 
 ## Puesta en marcha (estado actual)
 
@@ -24,16 +23,37 @@ Instrucciones completas en [`backend/README.md`](backend/README.md). Resumen, de
 docker compose up -d          # MongoDB en localhost:27017
 cd backend
 npm install
-cp .env.example .env          # y edita JWT_SECRET
+cp .env.example .env          # y edita SESSION_SECRET
 npm run seed                  # datos de ejemplo
 npm run dev                   # http://localhost:4000/graphql
 ```
 
 ### Frontend
-Los módulos ES no funcionan abriendo el HTML con doble clic. Abre la carpeta en VS Code y usa **Live Server**
-(o Live Preview) sobre `frontend/pages/index.html`.
+Express sirve también el frontend (una sola aplicación, mismo origen que `/graphql`): con el servidor en marcha basta abrir
+`http://localhost:4000/`, que redirige a `/pages/index.html`. Ya no hace falta Live Server.
 
-> Cuando esté hecho el issue #2, Express servirá también el frontend: bastará con `npm start` y abrir `http://localhost:4000/`.
+En producción (`NODE_ENV=production`) helmet aplica una CSP que solo permite cargar Bootstrap y jQuery desde sus CDN y la fuente Poppins,
+y CORS queda desactivado porque el navegador y la API comparten origen.
+
+### HTTPS en local
+
+Si existen `backend/certs/key.pem` y `backend/certs/cert.pem`, el servidor arranca en **HTTPS** (`https://localhost:4000`); si no, en HTTP.
+Los certificados no se suben al repositorio (`backend/certs/` está en `.gitignore`). Para generarlos, desde la raíz:
+
+```bash
+# Opción A: mkcert (el navegador confía en el certificado, sin avisos)
+mkcert -install
+mkdir backend/certs
+mkcert -key-file backend/certs/key.pem -cert-file backend/certs/cert.pem localhost 127.0.0.1 ::1
+
+# Opción B: openssl (certificado autofirmado; el navegador pide aceptar el aviso una vez)
+mkdir backend/certs
+openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj "/CN=localhost" \
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+  -keyout backend/certs/key.pem -out backend/certs/cert.pem
+```
+
+En CodeSandbox y Render no hacen falta: el proxy ya ofrece HTTPS y el servidor detrás va en HTTP (`trust proxy` activado para que las cookies `secure` funcionen).
 
 ## Plan del Producto 4
 
@@ -90,8 +110,8 @@ el `email` del intercambio o del usuario coincide con el de la sesión).
 | `admin` | `*:any` (todo) |
 | `usuario` | `intercambio:crear:own`, `intercambio:leer:own`, `intercambio:borrar:own`, `intercambio:seleccionar:own`, `usuario:leer:own` |
 
-- La matriz vive solo en `backend/src/auth/permisos.js`. Los resolvers llaman a `requerirPermiso(contexto, accion, recurso?)`,
-  que lanza `UNAUTHENTICATED` o `FORBIDDEN`.
+- La matriz vive solo en `backend/src/auth/permisos.js`. Los resolvers llaman a `requerirPermiso(contexto, accion, recurso?)`, que lanza `UNAUTHENTICATED` o `FORBIDDEN`. La acción se pide **sin alcance** (`"intercambio:borrar"`): la matriz decide si es `any` u `own`.
+  Con alcance `own` el `recurso` es obligatorio: sin él se deniega (falla cerrado). En los listados, el resolver usa `requerirAlcance(contexto, accion)` y, si devuelve `own`, filtra por el email de la sesión.
 - La seguridad está en el **servidor**. La UI solo oculta lo que el usuario no puede hacer.
 - Un usuario normal solo ve sus intercambios aunque envíe otro email en el filtro. Gestionar usuarios es solo del admin.
 - Un admin no se puede borrar a sí mismo ni quitarse el rol si es el último admin.
@@ -100,7 +120,7 @@ el `email` del intercambio o del usuario coincide con el de la sesión).
 
 - `express-session` + `connect-mongo`: la sesión se guarda en la colección `sessions` y sobrevive a un reinicio del servidor.
 - Cookie `httpOnly`, `secure` en HTTPS y `sameSite: "lax"`. El frontend **no guarda credenciales**: ni token ni usuario. Solo guarda en `sessionStorage` la caché de consultas (se borra al cerrar la pestaña).
-- `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId` y `rol`. `logout` la destruye y borra la cookie.
+- `login` regenera la sesión (evita la fijación de sesión) y guarda `usuarioId`; el rol se lee de Mongo en cada petición (así un `cambiarRol` se aplica al momento). `logout` la destruye y borra la cookie.
 - Desaparece el JWT: `jsonwebtoken`, `JWT_SECRET` y la cabecera `Authorization`. Se añade `SESSION_SECRET` (obligatoria).
 
 ### Cambios en el esquema GraphQL
@@ -160,8 +180,15 @@ Al conectarse, cada cliente entra en la room `user:<id>` y, si es admin, tambié
 
 ### Credenciales de demo
 
-Pendientes del seed con Mongoose (#9): habrá al menos un usuario `admin` y uno `usuario`.
-Mientras tanto, valen las del P3 (p. ej. `laura@tandem.com` / `1234`).
+`npm run seed` (desde `backend/`) vacía las colecciones `usuarios` e `intercambios` y carga estos datos; se puede repetir y siempre deja lo mismo.
+
+| Rol | Nombre | Email | Contraseña | Intercambios |
+|---|---|---|---|---|
+| `admin` | Laura Puig | `laura@tandem.com` | `1234` | 2 |
+| `usuario` | John Smith | `john@tandem.com` | `abcd` | 1 |
+| `usuario` | Aya Tanaka | `aya@tandem.com` | `5678` | 1 |
+
+Las contraseñas se guardan con hash bcrypt, nunca en claro.
 
 ## Frontend: organización y componentes
 
