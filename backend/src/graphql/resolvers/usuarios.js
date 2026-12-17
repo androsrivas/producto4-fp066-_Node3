@@ -9,6 +9,7 @@ import { errorValidacion, errorNoEncontrado, errorDemasiadosIntentos, requerirAu
 import { crearLimitador } from "../../utils/limiteIntentos.js";
 import { config } from "../../config.js";
 import { esEmail, longitudEntre, NOMBRE_RE } from "../../utils/validacion.js";
+import { EVENTOS, publicar, desconectarSesion, desconectarUsuario } from "../../sockets/index.js";
 
 const ERROR_LOGIN = "Email o contraseña incorrectos";
 
@@ -104,7 +105,11 @@ export const resolversUsuarios = {
          */
         logout: async (_, __, contexto) => {
             requerirAuth(contexto);
+            // El id se lee antes de destruir la sesión: después req.sessionID ya no es el de esta sesión
+            const idSesion = contexto.req.sessionID;
             await cerrarSesion(contexto.req, contexto.res);
+            // Sin esto, el Dashboard de esta sesión seguiría conectado y recibiendo eventos tras el logout
+            desconectarSesion(idSesion);
             return true;
         },
 
@@ -155,7 +160,15 @@ export const resolversUsuarios = {
             const borrado = await usuariosRepo.borrarPorEmail(correo);
             if (!borrado) throw errorNoEncontrado("Usuario");
 
+            // Se leen antes los ids: tras el borrado en cascada ya no se pueden saber, y el Dashboard
+            // necesita un intercambio:borrado por cada uno para quitarlos de pantalla.
+            const aBorrar = await intercambiosRepo.listar({ email: correo });
             await intercambiosRepo.borrarPorEmail(correo);
+            for (const intercambio of aBorrar) {
+                publicar(EVENTOS.BORRADO, { id: String(intercambio.id) }, correo);
+            }
+            // El usuario ya no existe: se cierran todos sus sockets (si vuelven a conectar, la sesión huérfana se rechaza)
+            desconectarUsuario(correo);
             return true;
         },
 
@@ -185,6 +198,8 @@ export const resolversUsuarios = {
 
             const actualizado = await usuariosRepo.cambiarRol(email, rol);
             if (!actualizado) throw errorNoEncontrado("Usuario"); // borrado entre la lectura y la escritura
+            // Las rooms (admins) se calcularon al conectar: se desconecta para que al volver entre con las del rol nuevo
+            desconectarUsuario(actualizado.email);
             return actualizado;
         },
     },
