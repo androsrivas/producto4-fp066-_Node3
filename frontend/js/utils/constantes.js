@@ -9,6 +9,21 @@ export const COLORES_TIPO = {
     "Busco idioma": "#198754",
 };
 
+/**
+ * Valor del enum Rol del servidor para el administrador (el usuario normal es "USUARIO")
+ */
+export const ROL_ADMIN = "ADMIN";
+
+/**
+ * Indica si el usuario es administrador. Solo sirve para decidir qué se ve en la interfaz:
+ * los permisos los comprueba el servidor.
+ * @param {{ rol?:string }|null} usuario - El usuario activo (o null si no hay sesión).
+ * @returns {boolean} true si es admin; false si es un usuario normal o no hay sesión. 
+ */
+export function esAdmin(usuario) {
+    return usuario?.rol === ROL_ADMIN;
+}
+
 /** Valor del enum TipoIntercambio del servidor que corresponde a cada tipo de la interfaz. */
 const TIPO_A_API = {
     "Ofrezco idioma": "OFREZCO_IDIOMA",
