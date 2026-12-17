@@ -10,7 +10,7 @@ import { io as conectarCliente } from "socket.io-client";
 // config.js exige estas variables al importarse; las pruebas no usan MongoDB, así que valen valores de relleno
 process.env.MONGODB_URI ??= "mongodb://localhost:27017/prueba";
 process.env.SESSION_SECRET ??= "prueba";
-const { EVENTOS, NAMESPACE, cerrarSockets, iniciarSockets, publicar } = await import("../src/sockets/index.js");
+const { EVENTOS, NAMESPACE, cerrarSockets, desconectarSesion, desconectarUsuario, iniciarSockets, publicar } = await import("../src/sockets/index.js");
 
 const usuarios = {
     ana: { id: "1", email: "ana@t.com", rol: "usuario" },
@@ -28,7 +28,7 @@ before(async () => {
     // Ruta de prueba que hace de login: guarda el id en la sesión y devuelve la cookie
     app.get("/entrar/:id", (req, res) => {
         req.session.usuarioId = req.params.id;
-        res.json({ ok: true });
+        res.json({ ok: true, sesion: req.sessionID });
     });
     server = createServer(app);
     iniciarSockets(server, sesion, {
@@ -123,5 +123,54 @@ describe("reparto de eventos", () => {
 
     it("publicar sin clientes conectados no falla", () => {
         assert.doesNotThrow(() => publicar(EVENTOS.SELECCIONADO, { id: "z" }, "nadie@t.com"));
+    });
+});
+
+/** Conecta un cliente y devuelve también el id de su sesión. */
+async function conectarConSesion(id) {
+    const respuesta = await fetch(`${url}/entrar/${id}`);
+    const { sesion } = await respuesta.json();
+    const cookie = respuesta.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    const cliente = conectarCliente(url + NAMESPACE, { extraHeaders: { cookie }, transports: ["polling"], reconnection: false });
+    await new Promise((resolve) => cliente.on("connect", resolve));
+    return { cliente, sesion };
+}
+
+/** Espera a que el servidor desconecte al cliente y devuelve el motivo. */
+const desconexion = (cliente) => new Promise((resolve) => cliente.on("disconnect", resolve));
+
+describe("desconexión al cerrar sesión, borrar o cambiar el rol", () => {
+    it("desconectarSesion cierra solo esa sesión y deja de recibir eventos", async () => {
+        const a = await conectarConSesion("1");
+        const b = await conectarConSesion("1"); // el mismo usuario en otro navegador
+        const deA = escuchar(a.cliente);
+        const motivo = desconexion(a.cliente);
+
+        desconectarSesion(a.sesion);
+        assert.equal(await motivo, "io server disconnect");
+
+        publicar(EVENTOS.CREADO, { id: "s1" }, "ana@t.com");
+        await esperar();
+        assert.deepEqual(deA, []);
+        assert.equal(b.cliente.connected, true); // la otra sesión sigue
+        b.cliente.close();
+    });
+
+    it("desconectarUsuario cierra todas las sesiones de ese usuario y no las de otros", async () => {
+        const a = await conectarConSesion("1");
+        const b = await conectarConSesion("1");
+        const pere = await conectarConSesion("2");
+        const motivos = Promise.all([desconexion(a.cliente), desconexion(b.cliente)]);
+
+        desconectarUsuario("ana@t.com");
+        assert.deepEqual(await motivos, ["io server disconnect", "io server disconnect"]);
+        await esperar();
+        assert.equal(pere.cliente.connected, true);
+        pere.cliente.close();
+    });
+
+    it("sin id ni email no hace nada", () => {
+        assert.doesNotThrow(() => desconectarSesion(undefined));
+        assert.doesNotThrow(() => desconectarUsuario(""));
     });
 });
