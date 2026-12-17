@@ -8,7 +8,8 @@ process.env.SESSION_SECRET ??= "prueba";
 const B = new URL("../src/", import.meta.url).href;
 const bd = new Map([["a1", { id: "a1", email: "ana@t.com", titulo: "x", seleccionado: false }], ["a2", { id: "a2", email: "ana@t.com", titulo: "y" }]]);
 const eventos = [];
-mock.module(B + "sockets/index.js", { namedExports: { EVENTOS: { CREADO: "c", BORRADO: "b", SELECCIONADO: "s", DESELECCIONADO: "d" }, publicar: (e, p, m) => eventos.push([e, p, m]) } });
+const desconectados = [];
+mock.module(B + "sockets/index.js", { namedExports: { EVENTOS: { CREADO: "c", BORRADO: "b", SELECCIONADO: "s", DESELECCIONADO: "d" }, publicar: (e, p, m) => eventos.push([e, p, m]), desconectarSesion: (id) => desconectados.push(["sesion", id]), desconectarUsuario: (email) => desconectados.push(["usuario", email]) } });
 mock.module(B + "repositories/intercambios.js", { namedExports: {
   crear: async (d) => ({ id: "n1", ...d }), buscarPorId: async (id) => bd.get(id) ?? null,
   borrar: async (id) => bd.delete(id), seleccionar: async (id) => bd.get(id) ?? null, deseleccionar: async (id) => bd.get(id) ?? null,
@@ -28,4 +29,5 @@ test("las mutations publican el evento que dice el README", async () => {
   eventos.length = 0;
   await U.Mutation.borrarUsuario(null, { email: " Ana@T.com " }, ctx);
   assert.deepEqual(eventos, [["b", { id: "a2" }, "ana@t.com"]]);
+  assert.deepEqual(desconectados.at(-1), ["usuario", "ana@t.com"]); // sus sockets se cierran al borrarlo
 });
