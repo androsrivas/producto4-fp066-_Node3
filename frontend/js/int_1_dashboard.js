@@ -1,11 +1,11 @@
 // js/int_1_dashboard.js
 // Dashboard: tarjetas de intercambios que se arrastran (API Drag and Drop de HTML5)
-// a la zona de seleccionados. La selección se guarda en IndexedDB y se recuerda al recargar.
+// a la zona de seleccionados. La selección se guarda en el servidor y se recuerda al recargar;
+// los cambios de otros usuarios llegan por Socket.io y repintan el Dashboard.
 import "./componentes/layout.js";
 import * as almacenaje from "./almacenaje.js";
 import { crearTarjeta, textoVacio } from "./componentes/tarjeta.js";
-
-await almacenaje.iniciarDatosDemo();
+import { conectarTiempoReal } from "./socket.js";
 
 // 1. Localizamos los elementos de la página
 const zonaOrigen = document.getElementById("zona-origen");
@@ -17,7 +17,7 @@ const botonesFiltro = document.querySelectorAll("[data-filtro]");
 
 let filtro = "todos"; // "todos", "Ofrezco idioma" o "Busco idioma"
 
-// 2. Lee IndexedDB y pinta las tarjetas en su zona
+// 2. Pide los datos al servidor y pinta las tarjetas en su zona
 async function pintar() {
   let todos = [];
   let seleccionados = [];
@@ -26,7 +26,7 @@ async function pintar() {
     seleccionados = (await almacenaje.obtenerSeleccionados()).map((i) => i.id);
     aviso.innerHTML = "";
   } catch (error) {
-    aviso.innerHTML = '<div class="alert alert-danger">No se pudo leer la base de datos del navegador.</div>';
+    aviso.innerHTML = '<div class="alert alert-danger">No se pudieron cargar los intercambios.</div>';
   }
   zonaOrigen.innerHTML = "";
   zonaSeleccion.innerHTML = "";
@@ -69,8 +69,8 @@ function prepararZona(zona, accion) {
   zona.addEventListener("drop", async (evento) => {
     evento.preventDefault();
     zona.classList.remove("zona-activa");
-    const id = Number(evento.dataTransfer.getData("text/plain")); // el id viaja como texto
-    if (!Number.isInteger(id) || id <= 0) return;
+    const id = evento.dataTransfer.getData("text/plain"); // el id es texto (ObjectId)
+    if (!id) return;
     await moverTarjeta(accion, id);
   });
 }
@@ -81,7 +81,7 @@ prepararZona(zonaOrigen, almacenaje.deseleccionarIntercambio); // arrastrar de v
 document.addEventListener("click", async (evento) => {
   const boton = evento.target.closest("[data-mover]");
   if (!boton) return;
-  const id = Number(boton.dataset.mover);
+  const id = boton.dataset.mover;
   const accion = boton.closest("#zona-seleccion")
     ? almacenaje.deseleccionarIntercambio
     : almacenaje.seleccionarIntercambio;
@@ -98,3 +98,12 @@ botonesFiltro.forEach((boton) => {
 });
 
 pintar();
+
+// 7. Tiempo real: cuando alguien crea, borra o selecciona un intercambio, se vuelve a pedir y se repinta.
+// Varios eventos seguidos (p. ej. al borrar un usuario con muchos intercambios) se juntan en un solo repintado.
+let temporizador;
+function repintarPronto() {
+  clearTimeout(temporizador);
+  temporizador = setTimeout(pintar, 100);
+}
+conectarTiempoReal({ alCambio: repintarPronto, alReconectar: repintarPronto });

@@ -1,5 +1,5 @@
 // int_3_intercambios.js
-// Página de Intercambios: alta, consulta, borrado (IndexedDB vía almacenaje.js) y gráfico canvas nativo.
+// Página de Intercambios: alta, consulta, borrado (servidor vía almacenaje.js) y gráfico canvas nativo.
 import "./componentes/layout.js";
 import * as almacenaje from "./almacenaje.js";
 import { dibujarGrafico } from "./componentes/grafico.js";
@@ -40,9 +40,13 @@ const formulario = crearFormulario(
 );
 
 // USUARIO ACTIVO: precarga su email en el formulario
-function precargarEmail() {
-  const usuario = almacenaje.obtenerUsuarioActivo();
-  if (usuario) formulario.campos.email.value = usuario.email;
+async function precargarEmail() {
+  try {
+    const usuario = await almacenaje.obtenerUsuarioActivo();
+    if (usuario) formulario.campos.email.value = usuario.email;
+  } catch (error) {
+    console.error(error); // sin servidor: el formulario se queda sin precargar
+  }
 }
 
 // ALTA
@@ -114,7 +118,7 @@ alBorrar(tbody, async ({ id, titulo }) => {
   if (!confirm(`¿Borrar el intercambio «${titulo}»?`)) return false;
 
   try {
-    await almacenaje.borrarIntercambio(Number(id));
+    await almacenaje.borrarIntercambio(id);
     await refrescar();
     mostrarMensaje("Intercambio borrado.");
     return true;
@@ -127,8 +131,7 @@ alBorrar(tbody, async ({ id, titulo }) => {
 
 // INICIO
 document.addEventListener("DOMContentLoaded", async () => {
-  await almacenaje.iniciarDatosDemo();
-  precargarEmail();
+  await precargarEmail();
 
   let temporizador;
   window.addEventListener("resize", () => {

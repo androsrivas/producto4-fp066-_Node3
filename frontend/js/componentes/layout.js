@@ -56,13 +56,19 @@ function crearCabecera(paginaActual) {
 
 function crearPie() {
     return `
-        <div class="text-center text-muted py-3 small">Tándem · Proyecto FP.066 · Producto 2</div>
+        <div class="text-center text-muted py-3 small">Tándem · Proyecto FP.066 · Producto 4</div>
     `;
 }
 
-// Escribe el nombre del usuario activo (o -no login-) y muestra u oculta "Cerrar sesión"
-export function actualizarBarra() {
-    const usuario = obtenerUsuarioActivo();
+// Escribe el nombre del usuario activo (o -no login-) y muestra u oculta "Cerrar sesión".
+// Pregunta al servidor (con la caché del cliente), así que es asíncrona.
+export async function actualizarBarra() {
+    let usuario = null;
+    try {
+        usuario = await obtenerUsuarioActivo();
+    } catch (error) {
+        console.error(error); // sin servidor: la barra se queda como "-no login-"
+    }
     const etiqueta = document.getElementById("usuarioActivo");
     const boton = document.getElementById("botonSesion");
 
@@ -83,19 +89,18 @@ export function pintarLayout(paginaActual = document.body.dataset.pagina) {
 
     const boton = document.getElementById("botonSesion");
     if (boton) {
-        boton.addEventListener("click", () => {
-            cerrarSesion();
+        boton.addEventListener("click", async () => {
+            boton.disabled = true;
+            try {
+                await cerrarSesion();
+            } catch (error) {
+                console.error(error); // aunque falle, se vuelve al login (allí se vuelve a comprobar la sesión)
+            }
             location.href = "login.html";
         });
     }
 
     actualizarBarra();
-
-    // Si otra pestaña inicia o cierra sesión (o borra usuarios), se actualiza la barra.
-    // key === null cuando se vacía todo el localStorage
-    window.addEventListener("storage", (evento) => {
-        if (evento.key === null || evento.key.startsWith("tandem-")) actualizarBarra();
-    });
 }
 
 // Se pinta automáticamente al importar el módulo
