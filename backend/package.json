@@ -11,7 +11,7 @@
     "start": "node src/index.js",
     "seed": "node src/seed.js",
     "lint": "eslint src",
-    "test": "node --test"
+    "test": "node --experimental-test-module-mocks --test"
   },
   "keywords": [],
   "author": "",
@@ -28,12 +28,14 @@
     "express-session": "^1.19.0",
     "graphql": "^16.15.0",
     "helmet": "^8.3.0",
-    "mongoose": "^9.13.4"
+    "mongoose": "^9.13.4",
+    "socket.io": "^4.8.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.15.0",
     "globals": "^17.14.0",
-    "nodemon": "^3.1.14"
+    "nodemon": "^3.1.14",
+    "socket.io-client": "^4.8.4"
   }
 }

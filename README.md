@@ -148,14 +148,14 @@ El resto de consultas y mutaciones del P3 se mantienen con el mismo nombre (ver 
 ### Eventos Socket.io
 
 Namespace `/intercambios`. La conexión reutiliza la sesión de Express y se rechaza (`connect_error`) si no hay `usuarioId`.
-Al conectarse, cada cliente entra en la room `user:<id>` y, si es admin, también en `admins`.
+Al conectarse, cada cliente entra en la room `user:<email>` (un intercambio guarda el email de su propietario) y, si es admin, también en `admins`.
 
 | Evento | Payload | Lo reciben |
 |---|---|---|
-| `intercambio:creado` | El intercambio completo | `user:<propietario>` + `admins` |
-| `intercambio:borrado` | `{ id }` | `user:<propietario>` + `admins` |
-| `intercambio:seleccionado` | `{ id }` | `user:<propietario>` + `admins` |
-| `intercambio:deseleccionado` | `{ id }` | `user:<propietario>` + `admins` |
+| `intercambio:creado` | El intercambio completo | `user:<email del propietario>` + `admins` |
+| `intercambio:borrado` | `{ id }` | `user:<email del propietario>` + `admins` |
+| `intercambio:seleccionado` | `{ id }` | `user:<email del propietario>` + `admins` |
+| `intercambio:deseleccionado` | `{ id }` | `user:<email del propietario>` + `admins` |
 
 - Se publica **después** de guardar en Mongo, nunca antes.
 - `borrarUsuario` emite `intercambio:borrado` por cada intercambio borrado en cascada.

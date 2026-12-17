@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Tandem P4 - API GraphQL",
-    "description": "Pruebas de la API GraphQL (Producto 4). Requiere el servidor en http://localhost:4000/graphql con los datos de demo (npm run seed).\n\nEjecutar con el Collection Runner de Postman en orden (el login guarda la cookie de sesión tandem.sid y el alta de intercambio guarda su id), o por línea de comandos: npx newman run postman/Tandem-P4.postman_collection.json\n\nBloques: 1 autenticación, 2 usuarios, 3 intercambios, 4 consultas avanzadas ($lookup y aggregate), 5 borrado y logout, 6 sin sesión, 7 seguridad HTTP (helmet y límite de intentos de login). El bloque 7 genera emails inventados y distintos en cada ejecución, así que no bloquea a ningún usuario de demo y se puede repetir sin esperar los 15 minutos del bloqueo.",
+    "description": "Pruebas de la API GraphQL (Producto 4). Requiere el servidor en http://localhost:4000/graphql con los datos de demo (npm run seed).\n\nEjecutar con el Collection Runner de Postman en orden (el login guarda la cookie de sesión tandem.sid y el alta de intercambio guarda su id), o por línea de comandos: npx newman run postman/Tandem-P4.postman_collection.json\n\nBloques: 1 autenticación, 2 usuarios, 3 intercambios, 4 consultas avanzadas ($lookup y aggregate), 5 borrado y logout, 6 sin sesión, 7 seguridad HTTP (helmet y límite de intentos de login), 8 permisos (usuario normal y autoborrado del admin). El bloque 7 genera emails inventados y distintos en cada ejecución, así que no bloquea a ningún usuario de demo y se puede repetir sin esperar los 15 minutos del bloqueo.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -23,6 +23,14 @@
     },
     {
       "key": "emailOtro",
+      "value": ""
+    },
+    {
+      "key": "intercambioAjenoId",
+      "value": ""
+    },
+    {
+      "key": "totalJohn",
       "value": ""
     }
   ],
@@ -1442,6 +1450,627 @@
               "mode": "graphql",
               "graphql": {
                 "query": "mutation {\n  login(email: \"{{emailOtro}}\", password: \"mala\") { id }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "8 - Permisos (usuario normal y autoborrado del admin)",
+      "description": "Requiere el seed: laura es admin; john y aya son usuarios normales. Laura guarda el id de uno de sus intercambios y después entra John, que no puede ver ni tocar nada que no sea suyo.",
+      "item": [
+        {
+          "name": "Login como admin (Laura)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', () => pm.expect(r.errors).to.be.undefined);",
+                  "pm.test('Laura es ADMIN', () => pm.expect(r.data.login.rol).to.eql('ADMIN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  login(email: \"laura@tandem.com\", password: \"1234\") { email rol }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Guarda un intercambio de Laura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', () => pm.expect(r.errors).to.be.undefined);",
+                  "pm.test('Laura tiene intercambios', () => pm.expect(r.data.intercambios).to.not.be.empty);",
+                  "pm.collectionVariables.set('intercambioAjenoId', r.data.intercambios[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query {\n  intercambios(filtro: { email: \"laura@tandem.com\" }) { id email }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login como usuario normal (John)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', () => pm.expect(r.errors).to.be.undefined);",
+                  "pm.test('John es USUARIO', () => pm.expect(r.data.login.rol).to.eql('USUARIO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  login(email: \"john@tandem.com\", password: \"abcd\") { email rol }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "intercambios con el email de otro: solo devuelve los suyos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', () => pm.expect(r.errors).to.be.undefined);",
+                  "pm.test('Devuelve alguno', () => pm.expect(r.data.intercambios).to.not.be.empty);",
+                  "pm.test('Todos son de John', () => r.data.intercambios.forEach(i => pm.expect(i.email).to.eql('john@tandem.com')));",
+                  "pm.collectionVariables.set('totalJohn', r.data.intercambios.length);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query {\n  intercambios(filtro: { email: \"laura@tandem.com\" }) { id email }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "seleccionados: solo los suyos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', () => pm.expect(r.errors).to.be.undefined);",
+                  "pm.test('Todos son de John', () => r.data.seleccionados.forEach(i => pm.expect(i.email).to.eql('john@tandem.com')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query {\n  seleccionados { id email }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "estadisticas: solo cuenta los suyos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', () => pm.expect(r.errors).to.be.undefined);",
+                  "const total = r.data.estadisticas.porTipo.reduce((suma, t) => suma + t.total, 0);",
+                  "pm.test('El total coincide con sus intercambios', () => pm.expect(total).to.eql(Number(pm.collectionVariables.get('totalJohn'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query {\n  estadisticas {\n    porTipo { tipo total }\n    porMes { mes total }\n  }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "altaIntercambio con el email de otro → FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Devuelve un error', () => pm.expect(r.errors).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Código FORBIDDEN', () => pm.expect(r.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  altaIntercambio(input: {\n    titulo: \"No es mío\"\n    email: \"laura@tandem.com\"\n    fecha: \"2026-12-01\"\n    descripcion: \"x\"\n    tipo: OFREZCO_IDIOMA\n  }) {\n    id\n  }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "borrarIntercambio de otro → FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Devuelve un error', () => pm.expect(r.errors).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Código FORBIDDEN', () => pm.expect(r.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  borrarIntercambio(id: \"{{intercambioAjenoId}}\")\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "seleccionarIntercambio de otro → FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Devuelve un error', () => pm.expect(r.errors).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Código FORBIDDEN', () => pm.expect(r.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  seleccionarIntercambio(id: \"{{intercambioAjenoId}}\") { id }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "seleccionarIntercambio inexistente → NOT_FOUND (antes que el permiso)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Devuelve un error', () => pm.expect(r.errors).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Código NOT_FOUND', () => pm.expect(r.errors[0].extensions.code).to.eql('NOT_FOUND'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  seleccionarIntercambio(id: \"aaaaaaaaaaaaaaaaaaaaaaaa\") { id }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "usuarios → FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Devuelve un error', () => pm.expect(r.errors).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Código FORBIDDEN', () => pm.expect(r.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query {\n  usuarios { id email }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "altaUsuario → FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Devuelve un error', () => pm.expect(r.errors).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Código FORBIDDEN', () => pm.expect(r.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  altaUsuario(input: { nombre: \"Intruso\", email: \"intruso@tandem.com\", password: \"abcd\" }) { id }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "borrarUsuario → FORBIDDEN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Devuelve un error', () => pm.expect(r.errors).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Código FORBIDDEN', () => pm.expect(r.errors[0].extensions.code).to.eql('FORBIDDEN'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  borrarUsuario(email: \"aya@tandem.com\")\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Login como admin otra vez (Laura)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', () => pm.expect(r.errors).to.be.undefined);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  login(email: \"laura@tandem.com\", password: \"1234\") { email }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "El admin no puede borrarse a sí mismo → BAD_USER_INPUT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Devuelve un error', () => pm.expect(r.errors).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Código BAD_USER_INPUT', () => pm.expect(r.errors[0].extensions.code).to.eql('BAD_USER_INPUT'));",
+                  "pm.test('Marca el campo email', () => pm.expect(r.errors[0].extensions.campo).to.eql('email'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  borrarUsuario(email: \" LAURA@tandem.com \")\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Los intercambios de Laura siguen ahí",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', () => pm.expect(r.errors).to.be.undefined);",
+                  "pm.test('No se ha borrado nada', () => pm.expect(r.data.intercambios.map(i => i.id)).to.include(pm.collectionVariables.get('intercambioAjenoId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query {\n  intercambios(filtro: { email: \"laura@tandem.com\" }) { id }\n}",
+                "variables": "{}"
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}",
+              "host": [
+                "{{baseUrl}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const r = pm.response.json();",
+                  "pm.test('Sin errores GraphQL', () => pm.expect(r.errors).to.be.undefined);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  logout\n}",
                 "variables": "{}"
               }
             },

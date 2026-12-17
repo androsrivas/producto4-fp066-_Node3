@@ -1,8 +1,9 @@
 // Resolvers de intercambios y de la selección del Dashboard
 import * as intercambiosRepo from "../../repositories/intercambios.js";
 import * as usuariosRepo from "../../repositories/usuarios.js";
-import { errorNoEncontrado, errorValidacion, requerirAuth } from "../../utils/errores.js";
+import { errorNoEncontrado, errorValidacion, requerirAuth, requerirAlcance, requerirPermiso } from "../../utils/errores.js";
 import { esEmail, esFecha, longitudEntre } from "../../utils/validacion.js";
+import { EVENTOS, publicar } from "../../sockets/index.js";
 
 /**
  * Valida los datos de alta de un intercambio.
@@ -44,6 +45,17 @@ function normalizarIntercambio(datos) {
 }
 
 /**
+ * Email por el que hay que limitar un listado de intercambios.
+ * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
+ * @returns {string|undefined} El email de la sesión si el alcance es `own`; undefined si es `any` (admin: sin límite).
+ * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión; FORBIDDEN si el rol no puede leer intercambios.
+ */
+function emailPropio(contexto) {
+    const { usuario, alcance } = requerirAlcance(contexto, "intercambio:leer");
+    return alcance === "own" ? usuario.email : undefined;
+}
+
+/**
  * Resolvers de intercambios, de la selección del Dashboard, de las estadísticas y del campo `autor`.
  * @type {{ Query: object, Mutation: object, Intercambio: object }}
  */
@@ -52,41 +64,47 @@ export const resolversIntercambios = {
         /**
          * Lista los intercambios (cada uno con su autor), opcionalmente filtrados por tipo y/o email.
          * El filtro es null si no se envía; el repositorio espera un objeto vacío.
+         * Un usuario normal solo ve los suyos: se ignora el email que envíe en el filtro.
          * @param {object} _ - Objeto padre (no se usa).
          * @param {{ filtro?: { tipo?: string, email?: string } | null }} args - Filtro opcional.
          * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
          * @returns {Promise<object[]>} Intercambios ordenados por fecha.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si el rol no puede leer intercambios.
          */
         intercambios: async (_, { filtro }, contexto) => {
-            requerirAuth(contexto);
-            return intercambiosRepo.listar(filtro ?? {});
+            const propio = emailPropio(contexto);
+            return intercambiosRepo.listar({ ...(filtro ?? {}), ...(propio && { email: propio }) });
         },
 
         /**
          * Lista los intercambios seleccionados en el Dashboard.
+         * Un usuario normal solo ve los suyos.
          * @param {object} _ - Objeto padre (no se usa).
          * @param {object} __ - Argumentos (esta operación no tiene).
          * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
          * @returns {Promise<object[]>} Intercambios seleccionados, con su autor.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si el rol no puede leer intercambios.
          */
         seleccionados: async (_, __, contexto) => {
-            requerirAuth(contexto);
-            return intercambiosRepo.listarSeleccionados();
+            const propio = emailPropio(contexto);
+            return intercambiosRepo.listarSeleccionados(propio);
         },
 
         /**
          * Cuenta los intercambios por tipo y por mes con una sola consulta aggregate.
+         * Para un usuario normal solo cuenta los suyos.
          * @param {object} _ - Objeto padre (no se usa).
          * @param {object} __ - Argumentos (esta operación no tiene).
          * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
          * @returns {Promise<{ porTipo: Array<{ tipo: string, total: number }>, porMes: Array<{ mes: string, total: number }> }>}
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si el rol no puede leer intercambios.
          */
         estadisticas: async (_, __, contexto) => {
-            requerirAuth(contexto);
-            return intercambiosRepo.estadisticas();
+            const propio = emailPropio(contexto);
+            return intercambiosRepo.estadisticas(propio);
         },
     },
 
@@ -99,11 +117,14 @@ export const resolversIntercambios = {
          * @returns {Promise<object>} Intercambio creado.
          * @throws {GraphQLError} BAD_USER_INPUT si algún dato no es válido o el email no pertenece a ningún usuario.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si un usuario normal usa un email que no es el suyo.
          */
         altaIntercambio: async (_, { input }, contexto) => {
-            requerirAuth(contexto);
+            requerirPermiso(contexto, "intercambio:crear", normalizarIntercambio(input));
             await validarIntercambio(input);
-            return intercambiosRepo.crear(normalizarIntercambio(input));
+            const intercambio = await intercambiosRepo.crear(normalizarIntercambio(input));
+            publicar(EVENTOS.CREADO, intercambio, intercambio.email); // después de guardar en Mongo
+            return intercambio;
         },
 
         /**
@@ -113,10 +134,17 @@ export const resolversIntercambios = {
          * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
          * @returns {Promise<boolean>} true si existía y se ha borrado; false si no existe o el id no es válido.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si el intercambio no es suyo.
          */
         borrarIntercambio: async (_, { id }, contexto) => {
             requerirAuth(contexto);
-            return intercambiosRepo.borrar(id);
+            // El email del propietario se lee antes de borrar: hace falta para el permiso y para el evento
+            const intercambio = await intercambiosRepo.buscarPorId(id);
+            if (!intercambio) return false;
+            requerirPermiso(contexto, "intercambio:borrar", intercambio);
+            const borrado = await intercambiosRepo.borrar(id);
+            if (borrado) publicar(EVENTOS.BORRADO, { id: String(intercambio.id) }, intercambio.email);
+            return borrado;
         },
 
         /**
@@ -127,11 +155,17 @@ export const resolversIntercambios = {
          * @returns {Promise<object>} Intercambio actualizado.
          * @throws {GraphQLError} NOT_FOUND si el intercambio no existe.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si el intercambio no es suyo.
          */
         seleccionarIntercambio: async (_, { id }, contexto) => {
             requerirAuth(contexto);
+            const existente = await intercambiosRepo.buscarPorId(id);
+            // NOT_FOUND antes del permiso: con recurso null, puede() deniega y daría FORBIDDEN
+            if (!existente) throw errorNoEncontrado("Intercambio");
+            requerirPermiso(contexto, "intercambio:seleccionar", existente);
             const intercambio = await intercambiosRepo.seleccionar(id);
             if (!intercambio) throw errorNoEncontrado("Intercambio");
+            publicar(EVENTOS.SELECCIONADO, { id: String(intercambio.id) }, intercambio.email);
             return intercambio;
         },
 
@@ -143,11 +177,16 @@ export const resolversIntercambios = {
          * @returns {Promise<object>} Intercambio actualizado.
          * @throws {GraphQLError} NOT_FOUND si el intercambio no existe.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si el intercambio no es suyo.
          */
         deseleccionarIntercambio: async (_, { id }, contexto) => {
             requerirAuth(contexto);
+            const existente = await intercambiosRepo.buscarPorId(id);
+            if (!existente) throw errorNoEncontrado("Intercambio");
+            requerirPermiso(contexto, "intercambio:seleccionar", existente);
             const intercambio = await intercambiosRepo.deseleccionar(id);
             if (!intercambio) throw errorNoEncontrado("Intercambio");
+            publicar(EVENTOS.DESELECCIONADO, { id: String(intercambio.id) }, intercambio.email);
             return intercambio;
         },
     },

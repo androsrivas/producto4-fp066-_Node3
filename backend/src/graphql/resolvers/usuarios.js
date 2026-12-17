@@ -9,6 +9,7 @@ import { errorValidacion, errorNoEncontrado, errorDemasiadosIntentos, requerirAu
 import { crearLimitador } from "../../utils/limiteIntentos.js";
 import { config } from "../../config.js";
 import { esEmail, longitudEntre, NOMBRE_RE } from "../../utils/validacion.js";
+import { EVENTOS, publicar, desconectarSesion, desconectarUsuario } from "../../sockets/index.js";
 
 const ERROR_LOGIN = "Email o contraseña incorrectos";
 
@@ -57,9 +58,11 @@ export const resolversUsuarios = {
          * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
          * @returns {Promise<object[]>} Usuarios ordenados por nombre.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si no es admin.
          */
         usuarios: async (_, __, contexto) => {
-            requerirAuth(contexto);
+            // Sin recurso: el admin tiene "any" y pasa; un usuario normal tiene "usuario:leer:own", pero own sin recurso falla cerrado en puede() -> FORBIDDEN (listar usuarios es solo del admin).
+            requerirPermiso(contexto, "usuario:leer");
             return usuariosRepo.listar();
         },
     },
@@ -102,7 +105,11 @@ export const resolversUsuarios = {
          */
         logout: async (_, __, contexto) => {
             requerirAuth(contexto);
+            // El id se lee antes de destruir la sesión: después req.sessionID ya no es el de esta sesión
+            const idSesion = contexto.req.sessionID;
             await cerrarSesion(contexto.req, contexto.res);
+            // Sin esto, el Dashboard de esta sesión seguiría conectado y recibiendo eventos tras el logout
+            desconectarSesion(idSesion);
             return true;
         },
 
@@ -114,13 +121,11 @@ export const resolversUsuarios = {
          * @returns {Promise<object>} Usuario creado, sin passwordHash.
          * @throws {GraphQLError} BAD_USER_INPUT si algún dato no es válido o ya existe un usuario con ese email.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
-         * @throws {GraphQLError} FORBIDDEN si un usuario normal envía rol
+         * @throws {GraphQLError} FORBIDDEN si no es admin
          */
         altaUsuario: async (_, { input }, contexto) => {
-            requerirAuth(contexto);
+            requerirPermiso(contexto, "usuario:crear");
             validarAlta(input);
-            // Solo un admin puede dar un rol en el alta (criterio de #13): un usuario normal recibe FORBIDDEN
-            if (input.rol) requerirPermiso(contexto, "usuario:cambiarRol");
 
             // La contraseña en claro llega al modelo, cuyo hook de validate la convierte en hash bcrypt
             const usuario = await usuariosRepo.crear({ nombre: input.nombre.trim(), email: input.email, password: input.password, rol: input.rol });
@@ -129,25 +134,41 @@ export const resolversUsuarios = {
         },
 
         /**
-         * Borra al usuario y, en cascada, todos sus intercambios.
+         * Borra al usuario y, en cascada, todos sus intercambios. Solo admin.
+         * Un admin no puede borrarse a sí mismo: se quedaría con una sesión que apunta a un usuario que ya no existe.
          * @param {object} _ - Objeto padre (no se usa).
          * @param {{ email: string }} args - Email del usuario a borrar.
          * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
          * @returns {Promise<boolean>} true si se ha borrado.
+         * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión; FORBIDDEN si no es admin.
+         * @throws {GraphQLError} BAD_USER_INPUT si el admin intenta borrarse a sí mismo.
          * @throws {GraphQLError} NOT_FOUND si no existe ningún usuario con ese email.
-         * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
          */
         borrarUsuario: async (_, { email }, contexto) => {
-            requerirAuth(contexto);
+            // Permiso primero (como cambiarRol): un no-admin no puede averiguar qué emails existen
+            const usuario = requerirPermiso(contexto, "usuario:borrar");
 
             // Se normaliza una sola vez: el repo de intercambios no hace trim() y, sin esto,
             // " Laura@tandem.com " borraría al usuario pero dejaría sus intercambios huérfanos.
             const correo = email.trim().toLowerCase();
 
+            // Antes de buscarlo: si es su propio email, existe seguro
+            if (correo === usuario.email) {
+                throw errorValidacion("No puedes borrar tu propio usuario.", "email");
+            }
+            
             const borrado = await usuariosRepo.borrarPorEmail(correo);
             if (!borrado) throw errorNoEncontrado("Usuario");
 
+            // Se leen antes los ids: tras el borrado en cascada ya no se pueden saber, y el Dashboard
+            // necesita un intercambio:borrado por cada uno para quitarlos de pantalla.
+            const aBorrar = await intercambiosRepo.listar({ email: correo });
             await intercambiosRepo.borrarPorEmail(correo);
+            for (const intercambio of aBorrar) {
+                publicar(EVENTOS.BORRADO, { id: String(intercambio.id) }, correo);
+            }
+            // El usuario ya no existe: se cierran todos sus sockets (si vuelven a conectar, la sesión huérfana se rechaza)
+            desconectarUsuario(correo);
             return true;
         },
 
@@ -177,6 +198,8 @@ export const resolversUsuarios = {
 
             const actualizado = await usuariosRepo.cambiarRol(email, rol);
             if (!actualizado) throw errorNoEncontrado("Usuario"); // borrado entre la lectura y la escritura
+            // Las rooms (admins) se calcularon al conectar: se desconecta para que al volver entre con las del rol nuevo
+            desconectarUsuario(actualizado.email);
             return actualizado;
         },
     },

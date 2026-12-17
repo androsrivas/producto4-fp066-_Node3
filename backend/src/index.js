@@ -16,6 +16,7 @@ import { resolvers } from "./graphql/resolvers/index.js";
 import { crearFormatearError } from "./utils/errores.js";
 import { crearSesion } from "./auth/sesion.js";
 import { crearServidor } from "./servidor.js";
+import { iniciarSockets, cerrarSockets } from "./sockets/index.js";
 
 const app = express();
 // Detrás del proxy de CodeSandbox o Render (que ponen el HTTPS) las cookies "secure" y req.protocol dependen de esto
@@ -63,7 +64,7 @@ await prepararModelos();
 console.log("Modelos e índices listos");
 
 // Sesión en el servidor (después de conectar: el store usa el cliente de Mongo).
-// Se registra antes de /graphql para que los resolvers tengan req.session. Socket.io (#21) reutilizará `sesion`.
+// Se registra antes de /graphql para que los resolvers tengan req.session. Socket.io reutiliza `sesion`.
 const sesion = crearSesion();
 app.use(sesion);
 
@@ -82,8 +83,9 @@ await servidorApollo.start();
 
 app.use("/graphql", expressMiddleware(servidorApollo, { context: crearContexto }));
 
-// http.Server o https.Server: Socket.io (#21) se engancha a este mismo objeto
+// http.Server o https.Server: Socket.io se engancha a este mismo objeto (mismo puerto, misma sesión)
 export const { server, seguro } = crearServidor(app);
+iniciarSockets(server, sesion);
 
 server.listen(config.port, () => {
     console.log(`Servidor en ${seguro ? "https" : "http"}://localhost:${config.port}`);
@@ -91,6 +93,7 @@ server.listen(config.port, () => {
 
 /** Cierra MongoDB y termina el proceso (Ctrl+C o parada del servidor) */
 async function apagar() {
+    await cerrarSockets();
     await cerrar();
     console.log("Conexión con MongoDB cerrada");
     process.exit(0);

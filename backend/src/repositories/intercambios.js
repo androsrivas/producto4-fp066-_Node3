@@ -140,10 +140,11 @@ export async function deseleccionar(id) {
 
 /**
  * Devuelve los intercambios seleccionados (con su autor ya incluido).
+ * @param {string} [email] - Si se indica, solo los de ese email.
  * @returns {Promise<Array<object>>}
  */
-export async function listarSeleccionados() {
-    const docs = await Intercambio.aggregate([{ $match: { seleccionado: true } }, { $sort: ORDEN }, ...CON_AUTOR]);
+export async function listarSeleccionados(email) {
+    const docs = await Intercambio.aggregate([{ $match: { seleccionado: true, ...(email && { email }) } }, { $sort: ORDEN }, ...CON_AUTOR]);
     return docs.map(aIntercambio);
 }
 
@@ -151,10 +152,12 @@ export async function listarSeleccionados() {
 
 /**
  * Cuenta los intercambios por tipo y por mes con una sola consulta aggregate ($facet).
+ * @param {string} [email] - Si se indica, solo los de ese email.
  * @returns {Promise<{ porTipo: Array<{tipo:string,total:number}>, porMes: Array<{mes:string,total:number}> }>}
  */
-export async function estadisticas() {
+export async function estadisticas(email) {
     const [resultado] = await Intercambio.aggregate([
+        { $match: email ? { email } : {} },
         {
             $facet: {
                 porTipo: [{ $group: { _id: "$tipo", total: { $sum: 1 } } }, { $sort: { _id: 1 } }],
