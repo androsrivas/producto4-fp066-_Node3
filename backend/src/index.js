@@ -26,7 +26,7 @@ app.set("trust proxy", 1);
 const rutaFrontend = fileURLToPath(new URL("../../frontend", import.meta.url));
 
 // Cabeceras de seguridad. Fuera de producción se desactiva solo la CSP para que funcione Apollo Sandbox.
-// En producción la CSP deja cargar solo lo que usa el frontend: Bootstrap y jQuery (CDN) y la fuente Poppins.
+// En producción la CSP deja cargar solo lo que usa el frontend: Bootstrap y jQuery (CDN), las fuentes de Google (Poppins y Material Symbols) y las conexiones al mismo origen (fetch a /graphql y Socket.io, polling y WebSocket).
 app.use(
     helmet({
         contentSecurityPolicy: config.produccion
@@ -35,6 +35,7 @@ app.use(
                       "script-src": ["'self'", "https://cdn.jsdelivr.net", "https://code.jquery.com"],
                       "style-src": ["'self'", "https://cdn.jsdelivr.net", "https://fonts.googleapis.com"],
                       "font-src": ["'self'", "https://fonts.gstatic.com"],
+                      "connect-src": ["'self'", "https://cdn.jsdelivr.net"],
                   },
               }
             : false,
