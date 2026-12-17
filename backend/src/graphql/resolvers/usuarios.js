@@ -2,20 +2,20 @@
 // Resolvers de usuarios y autenticación
 import * as usuariosRepo from "../../repositories/usuarios.js";
 import * as intercambiosRepo from "../../repositories/intercambios.js";
-import { comprobarPassword, firmarToken, hashPassword, HASH_FALSO } from "../../services/auth.js";
-import { errorValidacion, errorNoEncontrado, errorDemasiadosIntentos, requerirAuth } from "../../utils/errores.js";
+import bcrypt from "bcryptjs";
+import { HASH_FALSO } from "../../services/auth.js";
+import { iniciarSesion, cerrarSesion } from "../../auth/sesion.js";
+import { errorValidacion, errorNoEncontrado, errorDemasiadosIntentos, requerirAuth, requerirPermiso } from "../../utils/errores.js";
 import { crearLimitador } from "../../utils/limiteIntentos.js";
 import { config } from "../../config.js";
-import { esEmail, longitudEntre } from "../../utils/validacion.js";
+import { esEmail, longitudEntre, NOMBRE_RE } from "../../utils/validacion.js";
 
 const ERROR_LOGIN = "Email o contraseña incorrectos";
 
 // Fallos de login por email: tras loginMaxIntentos fallos se bloquea durante la ventana
 const limiteLogin = crearLimitador({ max: config.loginMaxIntentos, ventanaMs: config.loginVentanaMs });
 
-// Mismas reglas que el Producto 2 (frontend/js/int_4_usuarios.js)
-// Letras (con tildes), espacios, punto, apóstrofo y guion. Debe empezar por letra.
-const NOMBRE_RE = /^\p{L}[\p{L} .'-]*$/u;
+// Mismas reglas que el Producto 2 (frontend/js/int_4_usuarios.js); NOMBRE_RE vive en utils/validacion.js
 const PASSWORD_MIN = 4;
 const PASSWORD_MAX = 30;
 
@@ -65,43 +65,44 @@ export const resolversUsuarios = {
     },
     Mutation: {
         /**
-         * Inicia sesión. Es la única operación pública (no exige token).
+         * Inicia sesión. Es la única operación pública (no exige sesión).
          * Tras `config.loginMaxIntentos` fallos para un mismo email se bloquea durante `config.loginVentanaMs`.
          * @param {object} _ - Objeto padre (no se usa).
          * @param {{ email: string, password: string }} args - Credenciales.
-         * @returns {Promise<{ token: string, usuario: object }>} JWT y usuario sin passwordHash.
+         * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (req para iniciar la sesión).
+         * @returns {Promise<object>} Usuario sin passwordHash (la sesión viaja en la cookie).
          * @throws {GraphQLError} BAD_USER_INPUT si el email o la contraseña no son correctos.
          * @throws {GraphQLError} TOO_MANY_REQUESTS (HTTP 429) si el email está bloqueado por demasiados fallos.
          */
-        login: async (_, { email, password }) => {
+        login: async (_, { email, password }, contexto) => {
             const clave = email.trim().toLowerCase();
             const espera = limiteLogin.segundosRestantes(clave);
             if (espera > 0) throw errorDemasiadosIntentos(espera);
 
-            const usuario = await usuariosRepo.buscarPorEmail(email);
+            const usuario = await usuariosRepo.buscarParaLogin(email);
             // bcrypt se ejecuta siempre (con un hash de relleno si no existe el usuario) para tardar lo mismo
-            const correcta = await comprobarPassword(password, usuario?.passwordHash ?? HASH_FALSO);
+            const correcta = usuario ? await usuario.comprobarPassword(password) : await bcrypt.compare(password, HASH_FALSO);
             if (!usuario || !correcta) {
                 limiteLogin.registrarFallo(clave);
                 throw errorValidacion(ERROR_LOGIN);
             }
             limiteLogin.reiniciar(clave);
 
-            const token = firmarToken(usuario);
-            const { passwordHash, ...usuarioSinHash } = usuario;
-            return { token, usuario: usuarioSinHash };
+            await iniciarSesion(contexto.req, usuario);
+            return usuario.toJSON();
         },
 
         /**
-         * Cierra la sesión. El JWT es stateless: no hay nada que invalidar en el servidor, el cliente borra su token.
+         * Cierra la sesión: la borra de Mongo y elimina la cookie del navegador.
          * @param {object} _ - Objeto padre (no se usa).
          * @param {object} __ - Argumentos (esta operación no tiene).
-         * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
-         * @returns {boolean} Siempre true si había sesión.
+         * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario, req y res).
+         * @returns {Promise<boolean>} Siempre true si había sesión.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
          */
-        logout: (_, __, contexto) => {
+        logout: async (_, __, contexto) => {
             requerirAuth(contexto);
+            await cerrarSesion(contexto.req, contexto.res);
             return true;
         },
 
@@ -113,13 +114,16 @@ export const resolversUsuarios = {
          * @returns {Promise<object>} Usuario creado, sin passwordHash.
          * @throws {GraphQLError} BAD_USER_INPUT si algún dato no es válido o ya existe un usuario con ese email.
          * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión iniciada.
+         * @throws {GraphQLError} FORBIDDEN si un usuario normal envía rol
          */
         altaUsuario: async (_, { input }, contexto) => {
             requerirAuth(contexto);
             validarAlta(input);
+            // Solo un admin puede dar un rol en el alta (criterio de #13): un usuario normal recibe FORBIDDEN
+            if (input.rol) requerirPermiso(contexto, "usuario:cambiarRol");
 
-            const passwordHash = await hashPassword(input.password);
-            const usuario = await usuariosRepo.crear({ nombre: input.nombre.trim(), email: input.email, passwordHash });
+            // La contraseña en claro llega al modelo, cuyo hook de validate la convierte en hash bcrypt
+            const usuario = await usuariosRepo.crear({ nombre: input.nombre.trim(), email: input.email, password: input.password, rol: input.rol });
             if (!usuario) throw errorValidacion("Ya existe un usuario con este email.", "email");
             return usuario;
         },
@@ -145,6 +149,35 @@ export const resolversUsuarios = {
 
             await intercambiosRepo.borrarPorEmail(correo);
             return true;
+        },
+
+        /**
+         * Cambia el rol de un usuario. Solo admin.
+         * No deja quitar el rol al último admin: la aplicación se quedaría sin nadie que gestione usuarios.
+         * @param {object} _ - Objeto padre (no se usa).
+         * @param {{ email: string, rol: "admin"|"usuario" }} args - Email del usuario y nuevo rol (el enum Rol ya llega traducido).
+         * @param {import("../contexto.js").Contexto} contexto - Contexto de la petición (usuario autenticado).
+         * @returns {Promise<object>} Usuario con el rol actualizado.
+         * @throws {GraphQLError} UNAUTHENTICATED si no hay sesión; FORBIDDEN si no es admin.
+         * @throws {GraphQLError} NOT_FOUND si no existe ningún usuario con ese email.
+         * @throws {GraphQLError} BAD_USER_INPUT si se intenta quitar el rol al último admin.
+         */
+        cambiarRol: async (_, { email, rol }, contexto) => {
+            // Permiso primero: la acción no depende del recurso y así un no-admin no puede averiguar qué emails existen
+            requerirPermiso(contexto, "usuario:cambiarRol");
+
+            const usuario = await usuariosRepo.buscarPorEmail(email);
+            if (!usuario) throw errorNoEncontrado("Usuario");
+
+            // Solo cuenta cuando se degrada a un admin (admin -> admin no hace nada)
+            // No es atómico: dos admins degradándose a la vez podrían dejar 0. Aceptable con pocos admins.
+            if (usuario.rol === "admin" && rol !== "admin" && (await usuariosRepo.contarPorRol("admin")) <= 1) {
+                throw errorValidacion("No se puede quitar el rol al último administrador.", "rol");
+            }
+
+            const actualizado = await usuariosRepo.cambiarRol(email, rol);
+            if (!actualizado) throw errorNoEncontrado("Usuario"); // borrado entre la lectura y la escritura
+            return actualizado;
         },
     },
 };
